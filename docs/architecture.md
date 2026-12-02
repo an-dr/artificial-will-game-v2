@@ -5,6 +5,9 @@ while replacing its hand-rolled C++ engine with bones. Native modules own
 platform access and reusable 2D facilities; separate WASM components own the
 level and character rules.
 
+The planned move to a native always-loaded core with data-driven levels is in
+[roadmap.md](roadmap.md).
+
 ## System boundary
 
 ```mermaid
