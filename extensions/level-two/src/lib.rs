@@ -2,7 +2,7 @@
 
 mod slime_state;
 
-use bones_wasm_sdk::bus;
+use bones_messages::guest::bus;
 use std::cell::RefCell;
 
 use bones_messages::game_core::{
@@ -10,8 +10,8 @@ use bones_messages::game_core::{
     Sprite, SpritePresentation, TilesetImage,
 };
 use bones_messages::gfx::LoadSprite;
+use bones_messages::guest::bindings::bones::extension::host_api::{log, publish, subscribe, Level};
 use bones_messages::{DecodeMessage, EncodeMessage, Message};
-use bones_wasm_sdk::bindings::bones::extension::host_api::{log, publish, subscribe, Level};
 use game_assets::{CAINOS_TOP_DOWN_BASIC, CRAFTPIX_SLIMES};
 use game_messages::{AttackRequested, PauseChanged, PlayerDamaged, WILL_ENTITY_ID, WILL_SPAWN};
 use slime_state::{
@@ -299,7 +299,7 @@ fn configure_camera() {
     });
 }
 
-use bones_wasm_sdk::Guest;
+use bones_messages::guest::Guest;
 
 struct Component;
 
@@ -400,7 +400,7 @@ impl Guest for Component {
 }
 
 #[cfg(not(test))]
-bones_wasm_sdk::export!(Component);
+bones_messages::guest::export!(Component);
 
 #[cfg(test)]
 mod tests;

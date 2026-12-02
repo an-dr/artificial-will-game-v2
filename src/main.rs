@@ -12,6 +12,7 @@ fn main() {
 }
 
 fn run() -> Result<(), String> {
+    // `.window` brings its renderer with it (bones 6).
     let kernel = bones_kernel::Kernel::new().window("Artificial Will", 800, 600);
     paths::with_extensions(kernel)
         // Only the menu starts; it loads levels and Will on demand. Also
@@ -20,7 +21,6 @@ fn run() -> Result<(), String> {
         .startup_extension("menu")
         .required_extension("menu")
         .extension_controller("menu")
-        .renderer()
         .module(bones_kernel::game_core::GameCore::new())
         // BONES_OFFSCREEN renders into memory (headless screenshots);
         // BONES_DEVTOOLS_PORT opens the devtools channel for inspection.

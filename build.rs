@@ -28,8 +28,10 @@ fn main() {
     println!("cargo:rerun-if-changed=extensions/level-three/assets");
     println!("cargo:rerun-if-changed=extensions/menu/Cargo.toml");
     println!("cargo:rerun-if-changed=extensions/menu/src");
+    println!("cargo:rerun-if-changed=extensions/menu/screens");
     println!("cargo:rerun-if-changed=extensions/will/Cargo.toml");
     println!("cargo:rerun-if-changed=extensions/will/src");
+    println!("cargo:rerun-if-changed=extensions/will/screens");
     println!("cargo:rerun-if-changed=assets");
 
     let extensions_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("extensions");

@@ -1,0 +1,20 @@
+{
+  "layer": 250,
+  "root": {
+    "type": "stack", "class": "screen",
+    "children": [
+      { "type": "spacer", "class": "backdrop", "visible": "menu.backdrop" },
+      { "type": "column", "class": "center", "children": [
+        { "type": "column", "class": "panel", "children": [
+          { "type": "column", "class": "header", "children": [
+            { "type": "label", "class": "title", "text": "ARTIFICIAL WILL" },
+            { "type": "label", "class": "subtitle", "text": "A machine with a will of its own" }
+          ] },
+          { "type": "button", "text": "Start", "action": "start" },
+          { "type": "button", "text": "Settings", "action": "settings" },
+          { "type": "button", "text": "Quit", "action": "quit" }
+        ] }
+      ] }
+    ]
+  }
+}

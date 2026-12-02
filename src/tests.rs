@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use bones_kernel::bus::Envelope;
 use bones_kernel::messages::game_core::{Collision, EntityOp, EntityOpMessage};
-use bones_kernel::messages::gfx::{ClearDrawBatch, DrawRect, DrawSprite, DrawText};
+use bones_kernel::messages::gfx::{ClearDrawBatch, DrawRect, DrawSprite};
 use bones_kernel::messages::input::KeyDown;
 use bones_kernel::messages::renderer::LogicalCanvas;
 use bones_kernel::messages::{DecodeMessage, EncodeMessage, Message};
@@ -63,22 +63,31 @@ fn pump(built: &mut bones_kernel::BuiltKernel, frames: usize) {
     }
 }
 
+/// `game-ui` screens publish their text layout here whenever it changes
+/// (`game_ui::bones::FRAME_TOPIC`); text itself is drawn as glyph sprites.
+const UI_FRAME: &str = "game-ui/frame";
+
+/// The latest screen text `sender` published, if any.
+fn last_frame(events: &[Envelope], sender: &str) -> Option<String> {
+    events
+        .iter()
+        .rev()
+        .find(|event| event.sender == sender && event.topic == UI_FRAME)
+        .map(|event| String::from_utf8_lossy(&event.payload).into_owned())
+}
+
 fn assert_screen_title(
     built: &mut bones_kernel::BuiltKernel,
-    captured_graphics: &Arc<Mutex<Vec<Envelope>>>,
+    captured: &Arc<Mutex<Vec<Envelope>>>,
     expected: &str,
 ) {
-    captured_graphics.lock().unwrap().clear();
     built.step(1.0 / 60.0);
     built.step(1.0 / 60.0);
-    let graphics = captured_graphics.lock().unwrap();
+    let frame = last_frame(&captured.lock().unwrap(), "menu").unwrap_or_default();
     assert!(
-        graphics.iter().any(|event| {
-            event.topic == DrawText::TOPIC
-                && DrawText::decode(&event.payload)
-                    .is_ok_and(|text| text.screen_space && text.text == expected)
-        }),
-        "expected menu title {expected:?}"
+        frame.contains(&format!("label {expected:?}")),
+        "expected menu title {expected:?} in
+{frame}"
     );
 }
 
@@ -105,6 +114,7 @@ fn menu_controls_level_load_unload_and_switch_lifecycle() {
             graphics_sink.lock().unwrap().push(event.clone());
         });
     graphics_spy.subscribe("gfx/*");
+    graphics_spy.subscribe(UI_FRAME);
     built.step(1.0 / 60.0);
     built.step(1.0 / 60.0);
     let graphics = captured_graphics.lock().unwrap();
@@ -113,8 +123,9 @@ fn menu_controls_level_load_unload_and_switch_lifecycle() {
             && DrawRect::decode(&event.payload).is_ok_and(|rectangle| rectangle.screen_space)
     }));
     assert!(graphics.iter().any(|event| {
-        event.topic == DrawText::TOPIC
-            && DrawText::decode(&event.payload).is_ok_and(|text| text.screen_space)
+        event.sender == "menu"
+            && event.topic == DrawSprite::TOPIC
+            && DrawSprite::decode(&event.payload).is_ok_and(|glyph| glyph.screen_space)
     }));
     drop(graphics);
     assert_screen_title(&mut built, &captured_graphics, "ARTIFICIAL WILL");
@@ -206,7 +217,7 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
         .register("combat-flow-test", move |event: &Envelope| {
             sink.lock().unwrap().push(event.clone());
         });
-    for topic in ["game/*", "game-core/*", "gfx/*"] {
+    for topic in ["game/*", "game-core/*", "gfx/*", UI_FRAME] {
         spy.subscribe(topic);
     }
 
@@ -267,11 +278,8 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
                 && event.topic == PlayerStats::TOPIC
                 && PlayerStats::decode(&event.payload).is_ok_and(|stats| stats.coins == 3)
         }));
-        assert!(events.iter().any(|event| {
-            event.topic == DrawText::TOPIC
-                && DrawText::decode(&event.payload)
-                    .is_ok_and(|text| text.screen_space && text.text == "COINS 3")
-        }));
+        let hud = last_frame(&events, "will").unwrap_or_default();
+        assert!(hud.contains("\"COINS 3\""), "{hud}");
     }
 
     press(&mut built, "Escape");
@@ -474,35 +482,23 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
                 coins: 0,
             })
         );
-        assert!(events.iter().any(|event| {
-            event.sender == "menu"
-                && event.topic == DrawText::TOPIC
-                && DrawText::decode(&event.payload).is_ok_and(|text| {
-                    text.screen_space
-                        && text.text == "GAME OVER"
-                        && text.size >= 48
-                        && text.color.0 == 255
-                        && text.color.1 < 80
-                        && text.color.2 < 80
-                        && text.x == 480
-                        && text.align == bones_kernel::messages::gfx::TextAlign::Center
-                })
-        }));
+        let game_over = last_frame(&events, "menu").unwrap_or_default();
+        let title = game_over
+            .lines()
+            .find(|line| line.contains("label \"GAME OVER\""))
+            .unwrap_or_else(|| panic!("no GAME OVER title in
+{game_over}"));
+        assert!(title.contains("@0,"), "title spans the canvas: {title}");
+        assert!(title.contains(" 960x"), "title spans the canvas: {title}");
         assert!(events.iter().any(|event| {
             event.sender == "menu"
                 && event.topic == PauseChanged::TOPIC
                 && PauseChanged::decode(&event.payload).is_ok_and(|pause| pause.paused)
         }));
-        assert!(events.iter().any(|event| {
-            event.sender == "menu"
-                && event.topic == DrawText::TOPIC
-                && DrawText::decode(&event.payload).is_ok_and(|text| {
-                    text.screen_space
-                        && text.text == "PRESS ENTER TO MAIN MENU"
-                        && text.x == 480
-                        && text.align == bones_kernel::messages::gfx::TextAlign::Center
-                })
-        }));
+        assert!(
+            game_over.contains("button \"PRESS ENTER TO MAIN MENU\" [action=main-menu] focused"),
+            "{game_over}"
+        );
         assert!(events.iter().any(|event| {
             event.sender == "menu"
                 && event.topic == DrawRect::TOPIC
@@ -521,12 +517,8 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
     pump(&mut built, 5);
     assert!(built.registry.call("test", "will", &[]).is_err());
     assert!(built.registry.call("test", "level_two", &[]).is_err());
-    assert!(captured.lock().unwrap().iter().any(|event| {
-        event.sender == "menu"
-            && event.topic == DrawText::TOPIC
-            && DrawText::decode(&event.payload)
-                .is_ok_and(|text| text.screen_space && text.text == "ARTIFICIAL WILL")
-    }));
+    let start = last_frame(&captured.lock().unwrap(), "menu").unwrap_or_default();
+    assert!(start.contains("label \"ARTIFICIAL WILL\""), "{start}");
     assert!(captured.lock().unwrap().iter().any(|event| {
         event.sender == "menu"
             && event.topic == DrawRect::TOPIC
@@ -653,7 +645,7 @@ fn white_harbour_loads_its_map_props_and_cast_without_enemies() {
     let events = captured.lock().unwrap();
     let drawn: Vec<u32> = events
         .iter()
-        .filter(|event| event.topic == DrawSprite::TOPIC)
+        .filter(|event| event.sender == "game-core" && event.topic == DrawSprite::TOPIC)
         .filter_map(|event| DrawSprite::decode(&event.payload).ok())
         .map(|sprite| sprite.id)
         .collect();

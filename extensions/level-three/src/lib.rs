@@ -7,9 +7,9 @@ use bones_messages::game_core::{
     SpritePresentation, TilesetImage,
 };
 use bones_messages::gfx::LoadSprite;
+use bones_messages::guest::bindings::bones::extension::host_api::{log, publish, Level};
+use bones_messages::guest::bus;
 use bones_messages::{EncodeMessage, Message};
-use bones_wasm_sdk::bindings::bones::extension::host_api::{log, publish, Level};
-use bones_wasm_sdk::bus;
 use game_messages::WILL_ENTITY_ID;
 use layout::{
     walls, Cast, Prop, PropKind, CHARACTERS, CHARACTER_HALF_H, CHARACTER_HALF_W, PROPS, PROP_KINDS,
@@ -317,7 +317,7 @@ fn entity_ids() -> Vec<u32> {
         .collect()
 }
 
-use bones_wasm_sdk::Guest;
+use bones_messages::guest::Guest;
 
 struct Component;
 
@@ -349,7 +349,7 @@ impl Guest for Component {
 }
 
 #[cfg(not(test))]
-bones_wasm_sdk::export!(Component);
+bones_messages::guest::export!(Component);
 
 #[cfg(test)]
 mod tests;

@@ -1,17 +1,17 @@
 #![cfg_attr(test, allow(dead_code))]
 
 mod display_preferences;
-mod game_ui;
 mod level;
 mod menu_state;
 mod resolution_options;
 mod screen;
+mod screens;
 mod session_request;
 
 mod runtime;
 
 #[cfg_attr(test, allow(dead_code))]
-use bones_wasm_sdk::Guest;
+use bones_messages::guest::Guest;
 
 struct Component;
 
@@ -35,4 +35,4 @@ impl Guest for Component {
 }
 
 #[cfg(not(test))]
-bones_wasm_sdk::export!(Component);
+bones_messages::guest::export!(Component);

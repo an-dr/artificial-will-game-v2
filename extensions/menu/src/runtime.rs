@@ -1,46 +1,30 @@
-use bones_wasm_sdk::bus;
+use bones_messages::guest::bus;
 use std::cell::RefCell;
 
 use bones_messages::extension_control::{Load, Unload};
 use bones_messages::game_core::{EntityOp, EntityOpMessage};
-use bones_messages::gfx::{ClearDrawBatch, SetDisplay, TextAlign};
-use bones_messages::input::{KeyDown, MouseDown, MouseMove};
+use bones_messages::gfx::SetDisplay;
+use bones_messages::input::KeyDown;
 use bones_messages::persistence::{Save, ENDPOINT as PERSISTENCE};
-use bones_messages::renderer::{DisplayChanged, LogicalCanvas};
 use bones_messages::{DecodeMessage, EncodeMessage, Message};
-use bones_wasm_sdk::game_ui::{Canvas, DrawCommand, Rect, Selection};
 use game_messages::{PauseChanged, PlayerDefeated, SessionReset};
+use game_ui::bones::{Screen as UiScreen, SpriteIds};
+use game_ui::Ui;
 
 use crate::display_preferences::DisplayPreferences;
-use crate::game_ui::{
-    build_layout, FULLSCREEN, GAME_OVER_MAIN_MENU, LEVEL_BACK, LEVEL_ONE, LEVEL_THREE, LEVEL_TWO,
-    MAIN_MENU, PAUSE_LEVELS, PAUSE_QUIT, PAUSE_SETTINGS, QUIT, RESOLUTION_BASE, RESUME,
-    SETTINGS_BACK, START, START_SETTINGS,
-};
 use crate::level::Level;
 use crate::menu_state::MenuState;
 use crate::resolution_options::normalize_resolutions;
 use crate::screen::Screen;
+use crate::screens::{document, resolution_records, MenuAction};
 use crate::session_request::SessionRequest;
-use bones_wasm_sdk::bindings::bones::extension::host_api::{
-    list_display_modes, log, native_display_mode, publish, request_exit, send, subscribe,
-    DisplayMode, Level as LogLevel,
+use bones_messages::guest::bindings::bones::extension::host_api::{
+    list_display_modes, log, native_display_mode, request_exit, send, subscribe, DisplayMode,
+    Level as LogLevel,
 };
 
-const MENU_LAYER: u8 = 250;
-const BACKDROP_COLOR: (u8, u8, u8, u8) = (5, 8, 15, 255);
-const PANEL_COLOR: (u8, u8, u8, u8) = (14, 18, 30, 255);
-const BORDER_COLOR: (u8, u8, u8, u8) = (85, 190, 220, 255);
-const TITLE_COLOR: (u8, u8, u8, u8) = (235, 248, 255, 255);
-const SUBTITLE_COLOR: (u8, u8, u8, u8) = (145, 178, 195, 255);
-const BUTTON_COLOR: (u8, u8, u8, u8) = (34, 52, 78, 255);
-const SELECTED_COLOR: (u8, u8, u8, u8) = (45, 132, 160, 255);
-const GAME_OVER_BACKGROUND: (u8, u8, u8, u8) = (0, 0, 0, 255);
-const GAME_OVER_TITLE_COLOR: (u8, u8, u8, u8) = (255, 42, 52, 255);
-const GAME_OVER_PROMPT_COLOR: (u8, u8, u8, u8) = (205, 210, 216, 255);
-const GAME_OVER_TITLE_SIZE: u16 = 64;
-const GAME_OVER_PROMPT_SIZE: u16 = 18;
-const GAME_OVER_PROMPT: &str = "PRESS ENTER TO MAIN MENU";
+/// The menu's glyph atlases; clear of game-core's and Will's sprite ids.
+const MENU_SPRITES: SpriteIds = SpriteIds { first: 0x6d65_0000 };
 
 // `State` stays here because it is only the component adapter's thread-local
 // storage and has no identity outside this file.
@@ -48,18 +32,9 @@ struct State {
     menu: MenuState,
     preferences: DisplayPreferences,
     resolutions: Vec<(u32, u32)>,
-    window_size: (u32, u32),
-    canvas: Option<Canvas>,
-    selection: Selection,
-}
-
-struct UiSnapshot {
-    canvas: Canvas,
-    screen: Screen,
-    has_active_session: bool,
-    preferences: DisplayPreferences,
-    resolutions: Vec<(u32, u32)>,
-    selection: Selection,
+    ui: UiScreen,
+    /// The screen whose document `ui` shows.
+    shown: Option<Screen>,
 }
 
 impl Default for State {
@@ -69,9 +44,8 @@ impl Default for State {
             menu: MenuState::default(),
             preferences,
             resolutions: vec![(preferences.width, preferences.height)],
-            window_size: (preferences.width, preferences.height),
-            canvas: None,
-            selection: Selection::default(),
+            ui: UiScreen::new(Ui::new(game_ui::Document::default()), MENU_SPRITES),
+            shown: None,
         }
     }
 }
@@ -155,11 +129,7 @@ fn query_resolutions() -> Vec<(u32, u32)> {
 }
 
 pub fn init() {
-    bus::subscribe::<KeyDown>();
-    bus::subscribe::<MouseDown>();
-    bus::subscribe::<MouseMove>();
-    bus::subscribe::<DisplayChanged>();
-    bus::subscribe::<LogicalCanvas>();
+    UiScreen::subscribe();
     bus::subscribe::<PlayerDefeated>();
     subscribe("core/tick");
 
@@ -171,12 +141,9 @@ pub fn init() {
     let preferences = loaded.unwrap_or_default();
     STATE.with(|state| {
         *state.borrow_mut() = State {
-            menu: MenuState::default(),
             preferences,
             resolutions,
-            window_size: (preferences.width, preferences.height),
-            canvas: None,
-            selection: Selection::default(),
+            ..State::default()
         };
     });
     apply_display(preferences);
@@ -190,226 +157,79 @@ pub fn shutdown() {
     }
 }
 
-fn read_ui_state() -> Option<UiSnapshot> {
-    STATE.with(|state| {
-        let state = state.borrow();
-        Some(UiSnapshot {
-            canvas: state.canvas?,
-            screen: state.menu.screen(),
-            has_active_session: state.menu.active_level().is_some(),
-            preferences: state.preferences,
-            resolutions: state.resolutions.clone(),
-            selection: state.selection,
-        })
-    })
-}
-
-fn title_for(screen: Screen) -> (&'static str, &'static str) {
-    match screen {
-        Screen::Start => ("ARTIFICIAL WILL", "A machine with a will of its own"),
-        Screen::LevelSelection => ("SELECT LEVEL", "Choose where Will wakes"),
-        Screen::Pause => ("SYSTEM PAUSED", "Escape resumes the simulation"),
-        Screen::GameOver => ("GAME OVER", "Will has run out of lives"),
-        Screen::Settings => ("DISPLAY SETTINGS", "Changes apply immediately"),
-        Screen::Gameplay => ("", ""),
+/// Shows the current screen's document and the values it binds to.
+fn sync_screen(state: &mut State) {
+    let screen = state.menu.screen();
+    if state.shown != Some(screen) {
+        if let Some(doc) = document(screen) {
+            state.ui.ui_mut().set_document(doc);
+        }
+        state.shown = Some(screen);
     }
-}
-
-fn draw_rect(x: i32, y: i32, width: u32, height: u32, filled: bool, color: (u8, u8, u8, u8)) {
-    DrawCommand::rectangle(
-        Rect {
-            x,
-            y,
-            width,
-            height,
-        },
-        filled,
-        color,
-        MENU_LAYER,
-    )
-    .publish_with(publish);
-}
-
-fn draw_text(text: &str, x: i32, y: i32, size: u16, color: (u8, u8, u8, u8)) {
-    DrawCommand::text(text, x, y, size, color, MENU_LAYER).publish_with(publish);
-}
-
-fn draw_centered_text(canvas: Canvas, text: &str, y: i32, size: u16, color: (u8, u8, u8, u8)) {
-    DrawCommand::text_aligned(
-        text,
-        canvas.width as i32 / 2,
-        y,
-        size,
-        color,
-        MENU_LAYER,
-        TextAlign::Center,
-    )
-    .publish_with(publish);
-}
-
-fn publish_game_over(canvas: Canvas) {
-    let title_y = (u64::from(canvas.height) * 35 / 100) as i32;
-    let prompt_y = (u64::from(canvas.height) * 57 / 100) as i32;
-    draw_rect(
-        0,
-        0,
-        canvas.width,
-        canvas.height,
-        true,
-        GAME_OVER_BACKGROUND,
-    );
-    draw_centered_text(
-        canvas,
-        "GAME OVER",
-        title_y,
-        GAME_OVER_TITLE_SIZE,
-        GAME_OVER_TITLE_COLOR,
-    );
-    draw_centered_text(
-        canvas,
-        GAME_OVER_PROMPT,
-        prompt_y,
-        GAME_OVER_PROMPT_SIZE,
-        GAME_OVER_PROMPT_COLOR,
-    );
+    let backdrop = state.menu.active_level().is_none();
+    let fullscreen = if state.preferences.fullscreen {
+        "On"
+    } else {
+        "Off"
+    };
+    let resolutions = resolution_records(state.preferences, &state.resolutions);
+    let ui = state.ui.ui_mut();
+    ui.set("menu.backdrop", backdrop);
+    ui.set("settings.fullscreen", fullscreen);
+    ui.set_list("settings.resolutions", resolutions);
 }
 
 pub fn publish_ui() {
-    let Some(snapshot) = read_ui_state() else {
-        return;
-    };
-    let UiSnapshot {
-        canvas,
-        screen,
-        has_active_session,
-        preferences,
-        resolutions,
-        selection,
-    } = snapshot;
-    if screen == Screen::Gameplay {
-        bus::publish(&ClearDrawBatch);
-        return;
-    }
-    if screen == Screen::GameOver {
-        publish_game_over(canvas);
-        return;
-    }
-    if !has_active_session {
-        draw_rect(0, 0, canvas.width, canvas.height, true, BACKDROP_COLOR);
-    }
-    let layout = build_layout(canvas, screen, preferences, &resolutions);
-
-    let panel = layout.panel;
-    draw_rect(
-        panel.x,
-        panel.y,
-        panel.width,
-        panel.height,
-        true,
-        PANEL_COLOR,
-    );
-    draw_rect(
-        panel.x,
-        panel.y,
-        panel.width,
-        panel.height,
-        false,
-        BORDER_COLOR,
-    );
-
-    let (title, subtitle) = title_for(screen);
-    draw_text(title, panel.x + 28, panel.y + 22, 24, TITLE_COLOR);
-    draw_text(subtitle, panel.x + 28, panel.y + 58, 14, SUBTITLE_COLOR);
-
-    for (index, button) in layout.buttons.iter().enumerate() {
-        let bounds = button.bounds;
-        draw_rect(
-            bounds.x,
-            bounds.y,
-            bounds.width,
-            bounds.height,
-            true,
-            if index == selection.index() {
-                SELECTED_COLOR
-            } else {
-                BUTTON_COLOR
-            },
-        );
-        if index == selection.index() {
-            draw_text(">", bounds.x + 14, bounds.y + 12, 18, TITLE_COLOR);
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        sync_screen(&mut state);
+        if state.menu.screen() == Screen::Gameplay {
+            UiScreen::clear();
+        } else {
+            state.ui.publish();
         }
-        let text_x = bounds.x + (bounds.width as i32 - button.label.chars().count() as i32 * 8) / 2;
-        draw_text(&button.label, text_x, bounds.y + 12, 16, TITLE_COLOR);
-    }
+    });
 }
 
-fn reset_selection(state: &mut State) {
-    state.selection.reset();
-}
-
-fn activate_button(id: u32) {
-    if matches!(id, QUIT | PAUSE_QUIT) {
+fn activate(action: MenuAction) {
+    if action == MenuAction::Quit {
         request_exit();
         return;
     }
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        match id {
-            START => {
-                state.menu.open_level_selection();
-                reset_selection(&mut state);
-            }
-            START_SETTINGS | PAUSE_SETTINGS => {
+        let screen = state.menu.screen();
+        match action {
+            MenuAction::Start | MenuAction::Levels => state.menu.open_level_selection(),
+            MenuAction::Settings => {
                 state.menu.open_settings();
-                reset_selection(&mut state);
             }
-            LEVEL_ONE => {
-                let request = state.menu.select_level(Level::One);
-                reset_selection(&mut state);
+            MenuAction::Level(level) => {
+                let request = state.menu.select_level(level);
                 apply_session_request(request);
             }
-            LEVEL_TWO => {
-                let request = state.menu.select_level(Level::Two);
-                reset_selection(&mut state);
-                apply_session_request(request);
+            MenuAction::Back if screen == Screen::Settings => {
+                state.menu.close_settings();
             }
-            LEVEL_THREE => {
-                let request = state.menu.select_level(Level::Three);
-                reset_selection(&mut state);
-                apply_session_request(request);
-            }
-            LEVEL_BACK => {
+            MenuAction::Back => {
                 state.menu.cancel_level_selection();
-                reset_selection(&mut state);
             }
-            RESUME => {
+            MenuAction::Resume => {
                 if state.menu.resume() {
-                    reset_selection(&mut state);
                     set_paused(false);
                 }
             }
-            PAUSE_LEVELS => {
-                state.menu.open_level_selection();
-                reset_selection(&mut state);
-            }
-            MAIN_MENU | GAME_OVER_MAIN_MENU => {
-                let request = state.menu.return_to_start();
-                reset_selection(&mut state);
-                if let Some(request) = request {
+            MenuAction::MainMenu => {
+                if let Some(request) = state.menu.return_to_start() {
                     apply_session_request(request);
                 }
             }
-            FULLSCREEN => {
+            MenuAction::Fullscreen => {
                 state.preferences.fullscreen = !state.preferences.fullscreen;
                 apply_display(state.preferences);
                 save_display(state.preferences);
             }
-            SETTINGS_BACK => {
-                state.menu.close_settings();
-                reset_selection(&mut state);
-            }
-            id if id >= RESOLUTION_BASE => {
-                let index = (id - RESOLUTION_BASE) as usize;
+            MenuAction::Resolution(index) => {
                 if let Some(&(width, height)) = state.resolutions.get(index) {
                     state.preferences.width = width;
                     state.preferences.height = height;
@@ -417,106 +237,41 @@ fn activate_button(id: u32) {
                     save_display(state.preferences);
                 }
             }
-            _ => {}
+            MenuAction::Quit => {}
         }
     });
 }
 
-fn handle_escape() {
+/// Escape during gameplay is the one key the menu reads while no screen shows.
+fn pause_from_gameplay() {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        match state.menu.screen() {
-            Screen::Gameplay => {
-                if state.menu.pause() {
-                    reset_selection(&mut state);
-                    set_paused(true);
-                }
-            }
-            Screen::Pause => {
-                if state.menu.resume() {
-                    reset_selection(&mut state);
-                    set_paused(false);
-                }
-            }
-            Screen::Settings => {
-                state.menu.close_settings();
-                reset_selection(&mut state);
-            }
-            Screen::LevelSelection => {
-                state.menu.cancel_level_selection();
-                reset_selection(&mut state);
-            }
-            _ => {}
+        if state.menu.pause() {
+            set_paused(true);
         }
     });
 }
 
-fn navigation_delta(key: &str) -> Option<i32> {
-    match key {
-        "Up" | "W" | "Left" | "A" => Some(-1),
-        "Down" | "S" | "Right" | "D" => Some(1),
-        _ => None,
-    }
-}
-
-fn is_activation_key(key: &str) -> bool {
-    matches!(key, "Return" | "Enter" | "Space")
-}
-
-fn handle_key(key: &str) {
-    if key == "Escape" {
-        handle_escape();
-        return;
-    }
-    let action = STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        let canvas = state.canvas?;
-        let layout = build_layout(
-            canvas,
-            state.menu.screen(),
-            state.preferences,
-            &state.resolutions,
-        );
-        if let Some(delta) = navigation_delta(key) {
-            state.selection.move_by(layout.buttons.len(), delta);
-            None
-        } else if is_activation_key(key) {
-            state.selection.selected_id(&layout)
-        } else {
-            None
-        }
-    });
-    if let Some(id) = action {
-        activate_button(id);
-    }
-}
-
-fn select_at_pointer(x: f32, y: f32) -> Option<u32> {
+/// Feeds input to the shown screen and returns the actions it sent.
+fn route_input(topic: &str, sender: &str, payload: &[u8]) -> Vec<String> {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let canvas = state.canvas?;
-        let layout = build_layout(
-            canvas,
-            state.menu.screen(),
-            state.preferences,
-            &state.resolutions,
-        );
-        let window_size = state.window_size;
-        state.selection.hover(&layout, canvas, x, y, window_size)
+        if state.ui.track_sizes(topic, sender, payload) {
+            return Vec::new();
+        }
+        if state.menu.screen() == Screen::Gameplay {
+            let escape = topic == KeyDown::TOPIC
+                && KeyDown::decode(payload).is_ok_and(|key| key.key == "Escape");
+            if escape {
+                drop(state);
+                pause_from_gameplay();
+            }
+            return Vec::new();
+        }
+        sync_screen(&mut state);
+        state.ui.handle(topic, sender, payload);
+        state.ui.take_actions()
     })
-}
-
-fn handle_pointer_move(x: f32, y: f32) {
-    select_at_pointer(x, y);
-}
-
-fn handle_pointer_down(button: u8, x: f32, y: f32) {
-    if button != 1 {
-        return;
-    }
-    if let Some(id) = select_at_pointer(x, y) {
-        activate_button(id);
-    }
 }
 
 fn accept_defeat(menu: &mut MenuState, sender: &str, payload: &[u8]) -> bool {
@@ -527,88 +282,25 @@ fn accept_defeat(menu: &mut MenuState, sender: &str, payload: &[u8]) -> bool {
 }
 
 pub fn handle_message(topic: &str, sender: &str, payload: &[u8]) {
-    match topic {
-        KeyDown::TOPIC => {
-            if let Ok(key) = KeyDown::decode(payload) {
-                handle_key(key.key);
-            }
+    if topic == PlayerDefeated::TOPIC {
+        let accepted =
+            STATE.with(|state| accept_defeat(&mut state.borrow_mut().menu, sender, payload));
+        if accepted {
+            set_paused(true);
         }
-        MouseMove::TOPIC => {
-            if let Ok(pointer) = MouseMove::decode(payload) {
-                handle_pointer_move(pointer.x, pointer.y);
-            }
-        }
-        MouseDown::TOPIC => {
-            if let Ok(pointer) = MouseDown::decode(payload) {
-                handle_pointer_down(pointer.button, pointer.x, pointer.y);
-            }
-        }
-        DisplayChanged::TOPIC => {
-            if sender == "renderer" {
-                if let Ok(display) = DisplayChanged::decode(payload) {
-                    STATE.with(|state| {
-                        state.borrow_mut().window_size = (display.width, display.height)
-                    });
-                }
-            }
-        }
-        LogicalCanvas::TOPIC => {
-            if let Some(canvas) = decode_logical_canvas(sender, payload) {
-                STATE.with(|state| state.borrow_mut().canvas = Some(canvas));
-            }
-        }
-        PlayerDefeated::TOPIC => {
-            let accepted = STATE.with(|state| {
-                let mut state = state.borrow_mut();
-                let accepted = accept_defeat(&mut state.menu, sender, payload);
-                if accepted {
-                    reset_selection(&mut state);
-                }
-                accepted
-            });
-            if accepted {
-                set_paused(true);
-            }
-        }
-        _ => {}
+        return;
     }
-}
-
-fn decode_logical_canvas(sender: &str, payload: &[u8]) -> Option<Canvas> {
-    if sender != "renderer" {
-        return None;
+    for action in route_input(topic, sender, payload) {
+        match MenuAction::parse(&action) {
+            Some(action) => activate(action),
+            None => log(LogLevel::Warn, &format!("menu: unknown action `{action}`")),
+        }
     }
-    let logical = LogicalCanvas::decode(payload).ok()?;
-    (logical.width > 0 && logical.height > 0).then(|| Canvas::new(logical.width, logical.height))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn keyboard_classification_covers_menu_navigation_and_activation() {
-        assert_eq!(navigation_delta("W"), Some(-1));
-        assert_eq!(navigation_delta("Down"), Some(1));
-        assert_eq!(navigation_delta("Escape"), None);
-        assert!(is_activation_key("Return"));
-        assert!(is_activation_key("Space"));
-        assert!(!is_activation_key("Escape"));
-    }
-
-    #[test]
-    fn every_visible_screen_has_a_title() {
-        for screen in [
-            Screen::Start,
-            Screen::LevelSelection,
-            Screen::Pause,
-            Screen::GameOver,
-            Screen::Settings,
-        ] {
-            assert!(!title_for(screen).0.is_empty());
-        }
-        assert_eq!(title_for(Screen::Gameplay), ("", ""));
-    }
 
     #[test]
     fn only_a_valid_defeat_from_will_opens_game_over() {
@@ -620,30 +312,5 @@ mod tests {
         assert!(accept_defeat(&mut menu, "will", &PlayerDefeated.encode()));
         assert_eq!(menu.screen(), Screen::GameOver);
         assert_eq!(menu.active_level(), Some(Level::One));
-    }
-
-    #[test]
-    fn logical_canvas_accepts_only_valid_renderer_dimensions() {
-        let logical = LogicalCanvas {
-            width: 960,
-            height: 540,
-        }
-        .encode();
-        assert_eq!(
-            decode_logical_canvas("renderer", &logical),
-            Some(Canvas::new(960, 540))
-        );
-        assert_eq!(decode_logical_canvas("rogue", &logical), None);
-        assert_eq!(
-            decode_logical_canvas(
-                "renderer",
-                &LogicalCanvas {
-                    width: 0,
-                    height: 540,
-                }
-                .encode(),
-            ),
-            None
-        );
     }
 }

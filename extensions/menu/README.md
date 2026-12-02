@@ -7,12 +7,12 @@ extensions are loaded and unloaded around it.
 Display preferences use a small versioned binary record. Invalid or unsupported
 saved data falls back to 800×600 windowed mode.
 
-Menus are rendered by the game renderer as screen-space rectangles and text;
-they do not use the app UI module. Use the mouse or arrow/WASD keys to select
-items, Enter or Space to activate them, and Escape to open or resume the pause
-menu. Layout, selection, gfx command generation, and scaled hit-testing come
-from bones' theme-free guest-side `game-ui` crate; this extension owns the
-Artificial Will theme, labels, and screen flow.
+Each screen is a [game-ui](../game-ui/README.md) document in
+[screens/](screens), all sharing [screens/theme.json](screens/theme.json).
+game-ui lays them out, draws them in screen space, and turns the mouse,
+arrow/WASD keys, gamepad, Enter/Space, and Escape into actions; this extension
+gives the actions meaning (`src/screens.rs`), sets the values the screens
+show, and owns the screen flow. Escape during gameplay opens the pause menu.
 
 Build from the parent extension workspace:
 

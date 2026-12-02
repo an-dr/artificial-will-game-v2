@@ -41,10 +41,16 @@ stateDiagram-v2
 
 Start provides Start, Settings, and Quit. Pause provides Resume, Settings,
 Level Selection, Main Menu, and Quit. Game Over replaces the scene with a
-black screen, a large red title, and an Enter prompt to return to Start. The
-menu draws game-native screen-space graphics through the renderer and handles
-mouse hit-testing plus arrow/WASD selection and Enter/Space activation
-directly from the input bus.
+black screen, a large red title, and an Enter prompt to return to Start.
+
+Each screen is a [game-ui](../../extensions/game-ui/README.md) document in
+`extensions/menu/screens/`, sharing `theme.json`. The documents send action
+names (`start`, `level:two`, `resolution:3`); the menu gives them meaning and
+sets the values they show, such as the fullscreen state and the resolution
+list. game-ui draws them in screen space and handles the mouse, arrow/WASD
+keys, the gamepad, Enter/Space activation, and Escape as each screen's way
+back. Escape during gameplay, when no screen shows, is read by the menu
+itself and opens the pause screen.
 
 ## Session transitions
 
