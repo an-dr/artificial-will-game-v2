@@ -101,9 +101,10 @@ impl Ui {
         parse_document(json).map(Self::new)
     }
 
-    /// Replaces the document, keeping values, fonts, images, and focus where it still exists.
+    /// Replaces the document, keeping values, fonts, and images; focus returns to the first button.
     pub fn set_document(&mut self, doc: Document) {
         self.doc = doc;
+        self.focused = None;
         self.pressed = None;
     }
 

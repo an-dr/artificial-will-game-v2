@@ -5,9 +5,16 @@ edition = "2021"
 description = "Declarative game UI for bones: documents, bindings, flexbox layout, focus, and screen-space drawing"
 license = "MIT"
 
+[features]
+# The bones adapter: input/* in, screen-space gfx/* out, glyph atlases uploaded as PNG.
+bones = ["dep:bones-messages", "dep:png"]
+
 [dependencies]
+bones-messages = { path = "../../vendor/bones/crates/bones-messages", features = ["guest"], optional = true }
 fontdue = "0.9.5"
+png = { version = "0.18.1", optional = true }
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 taffy = "0.16.1"
+

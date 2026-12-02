@@ -216,7 +216,10 @@ fn resolve(
 
 /// Theme default for the node's type, then its class, then its own fields.
 fn resolved_style(doc: &Document, node: &Node, problems: &mut Problems) -> UiStyle {
-    let mut style = UiStyle::default();
+    let mut style = UiStyle {
+        size: doc.theme.text_size,
+        ..UiStyle::default()
+    };
     if node.kind == Kind::Button {
         style.text_align = Some(TextAlign::Center);
     }

@@ -44,7 +44,7 @@ In a bones extension, the [adapter](#bones-adapter) feeds `input/*` in and publi
 }
 ```
 
-- `root` is the one required field. It is laid out against the whole canvas.
+- `root` is laid out against the whole canvas. A document without one is theme-only, for sharing (see [Theme](#theme)).
 - `layer` is the `gfx` layer everything is drawn on (default `200`). Nodes are painted in tree order within it, so a child always draws over its parent.
 - `back` names the action that Back (`Escape`, gamepad B) sends from anywhere on the screen.
 
@@ -107,6 +107,8 @@ Colours are `"#rrggbb"`, `"#rrggbbaa"`, or the name of a theme colour.
 - `colors` names colours used anywhere in the document.
 - `text` and `text_size` are the defaults for every text.
 - `button`, `label`, and `bar` are default styles for every node of that type, applied before `class` and the node's own fields.
+- Screens share a theme through a theme-only document: `doc.inherit(&theme)` takes the colours, settings, and `styles` the screen does not set itself.
+- `ui.set_document(doc)` swaps screens on the same `Ui`; values, fonts, and images stay, and focus returns to the first button.
 
 ## Bindings
 
@@ -168,16 +170,22 @@ assert!(dump.contains(r#"button "Resume" [action=resume] focused"#));
 With the `bones` feature, `game_ui::bones::Screen` wraps a `Ui` for a bones extension:
 
 ```rust
-let mut screen = game_ui::bones::Screen::new(ui, SpriteIds { first: 9000 });
+use game_ui::bones::{Screen, SpriteIds};
+
+// in init:
+Screen::subscribe();                        // input/*, renderer/logical-canvas, renderer/display-changed
+let mut screen = Screen::new(ui, SpriteIds { first: 0x6d65_0000 });
 // in on_message:
-screen.handle_input(&inbound);             // input/key-*, input/mouse-*, input/gamepad-*
+screen.handle(&topic, &sender, &payload);   // tracks canvas and window sizes, feeds input
 for action in screen.take_actions() { /* ... */ }
-// after state changes, or every tick:
-screen.publish(800, 600);                  // uploads new glyph atlases, then gfx/clear-draw-batch + draws
+// in on_tick:
+screen.publish();                           // new glyph atlases, then gfx/clear-draw-batch and the draws
 ```
 
 - Draws go out as screen-space `gfx/draw-rect` and `gfx/draw-sprite` on the document's layer.
-- Atlas sprites use ids from `SpriteIds::first` upward. Pick a range that the game's own sprites don't use.
+- Atlas sprites use ids from `SpriteIds::first` upward. Pick a range that the game's own sprites, and other screens, don't use.
+- Each publish also sends the screen's `layout_dump` text on `game-ui/frame` (`game_ui::bones::FRAME_TOPIC`) when it changed, so tests, devtools, and agents can read what is on screen.
+- `screen.track_sizes(...)` alone keeps canvas and window sizes current for a screen that takes no input, such as a HUD.
 - Keys: arrows and WASD move, Enter and Space confirm, Escape is Back. Gamepad: D-pad and left stick move, A confirms, B is Back.
 
 ## Not yet

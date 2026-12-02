@@ -25,8 +25,39 @@ pub struct Document {
     /// The `gfx` layer everything is drawn on; nodes paint in tree order within it.
     #[serde(default = "default_layer")]
     pub layer: u8,
-    /// The node laid out against the whole canvas.
+    /// The node laid out against the whole canvas; empty when unset, as in a theme-only document.
+    #[serde(default)]
     pub root: Node,
+}
+
+impl Document {
+    /// Takes theme colours, theme settings, and styles from `base` wherever
+    /// this document does not set its own, so screens can share one theme.
+    pub fn inherit(&mut self, base: &Document) {
+        for (name, color) in &base.theme.colors {
+            self.theme
+                .colors
+                .entry(name.clone())
+                .or_insert_with(|| color.clone());
+        }
+        if self.theme.text_size.is_none() {
+            self.theme.text_size = base.theme.text_size;
+        }
+        if self.theme.button.is_none() {
+            self.theme.button = base.theme.button.clone();
+        }
+        if self.theme.label.is_none() {
+            self.theme.label = base.theme.label.clone();
+        }
+        if self.theme.bar.is_none() {
+            self.theme.bar = base.theme.bar.clone();
+        }
+        for (name, style) in &base.styles {
+            self.styles
+                .entry(name.clone())
+                .or_insert_with(|| style.clone());
+        }
+    }
 }
 
 fn default_layer() -> u8 {
