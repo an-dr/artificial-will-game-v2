@@ -1,4 +1,5 @@
 {
+  "extends": "theme",
   "layer": 250,
   "root": {
     "type": "stack", "class": "screen",

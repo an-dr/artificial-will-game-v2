@@ -1,6 +1,27 @@
-use bones_module_game_ui::Ui;
+use bones_module_game_ui::{parse_document, Document, Record, Ui, Value};
 
 use super::*;
+
+/// A screen's document with the theme applied, as the module resolves `extends`.
+fn resolved(screen: Screen) -> Document {
+    let mut doc = parse_document(document(screen).expect("a visible screen has a document"))
+        .expect("menu screen documents are valid");
+    assert_eq!(doc.extends.as_deref(), Some(THEME_SCREEN), "{screen:?}");
+    doc.inherit(&parse_document(THEME).expect("screens/theme.json is valid"));
+    doc
+}
+
+/// The resolution records as the module receives them.
+fn records(json: &str) -> Vec<Record> {
+    let rows: Vec<serde_json::Map<String, serde_json::Value>> = serde_json::from_str(json).unwrap();
+    rows.into_iter()
+        .map(|row| {
+            row.into_iter()
+                .map(|(k, v)| (k, Value::Text(v.as_str().unwrap().to_owned())))
+                .collect()
+        })
+        .collect()
+}
 
 const VISIBLE: [Screen; 5] = [
     Screen::Start,
@@ -11,12 +32,15 @@ const VISIBLE: [Screen; 5] = [
 ];
 
 fn ui_for(screen: Screen) -> Ui {
-    let mut ui = Ui::new(document(screen).expect("a visible screen has a document"));
+    let mut ui = Ui::new(resolved(screen));
     ui.set("menu.backdrop", true);
     ui.set("settings.fullscreen", "Off");
     ui.set_list(
         "settings.resolutions",
-        resolution_records(DisplayPreferences::default(), &[(800, 600), (1920, 1080)]),
+        records(&resolution_records(
+            DisplayPreferences::default(),
+            &[(800, 600), (1920, 1080)],
+        )),
     );
     ui
 }
@@ -87,11 +111,7 @@ fn escape_maps_to_each_screens_way_back() {
         (Screen::Settings, Some("back")),
         (Screen::GameOver, None),
     ] {
-        assert_eq!(
-            document(screen).unwrap().back.as_deref(),
-            back,
-            "{screen:?}"
-        );
+        assert_eq!(resolved(screen).back.as_deref(), back, "{screen:?}");
     }
 }
 
@@ -128,6 +148,6 @@ fn actions_parse_and_reject_unknown_strings() {
 fn menu_screens_draw_above_the_hud() {
     // Will's HUD draws on layer 235; menus cover it.
     for screen in VISIBLE {
-        assert_eq!(document(screen).unwrap().layer, 250, "{screen:?}");
+        assert_eq!(resolved(screen).layer, 250, "{screen:?}");
     }
 }

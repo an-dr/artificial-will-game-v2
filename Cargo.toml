@@ -17,7 +17,7 @@ path = "src/main.rs"
 # The whole engine is one crate (bones ADR-030). Default features bring the
 # presentation stack, audio, and game-core; `wasm` hosts our extensions, and
 # `devtools` lets BONES_DEVTOOLS_PORT open the inspection channel.
-bones-kernel = { path = "vendor/bones/crates/bones-kernel", features = ["wasm", "devtools"] }
+bones-kernel = { path = "vendor/bones/crates/bones-kernel", features = ["wasm", "devtools", "game-ui"] }
 
 [dev-dependencies]
 game-messages = { path = "extensions/game-messages" }

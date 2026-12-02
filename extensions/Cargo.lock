@@ -27,6 +27,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da"
 
 [[package]]
+name = "bones-kernel-infra"
+version = "6.0.0"
+dependencies = [
+ "bones-messages",
+ "pubsub-bus",
+]
+
+[[package]]
 name = "bones-messages"
 version = "3.0.0"
 dependencies = [
@@ -35,11 +43,11 @@ dependencies = [
 
 [[package]]
 name = "bones-module-game-ui"
-version = "0.1.0"
+version = "6.0.0"
 dependencies = [
+ "bones-kernel-infra",
  "bones-messages",
  "fontdue",
- "png",
  "schemars",
  "serde",
  "serde_json",
@@ -259,6 +267,7 @@ dependencies = [
  "bones-messages",
  "bones-module-game-ui",
  "game-messages",
+ "serde_json",
 ]
 
 [[package]]
@@ -312,6 +321,10 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "pubsub-bus"
+version = "3.2.0"
 
 [[package]]
 name = "quote"

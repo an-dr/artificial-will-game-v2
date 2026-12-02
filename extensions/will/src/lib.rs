@@ -12,22 +12,18 @@ use bones_messages::guest::bus;
 use std::cell::{Cell, RefCell};
 
 use bones_messages::game_core::{EntityOp, EntityOpMessage, EntityTransform};
+use bones_messages::game_ui::{Hide, Set, Show, Value};
 use bones_messages::guest::bindings::bones::extension::host_api::{log, subscribe, Level};
 use bones_messages::input::{KeyDown, KeyUp};
-use bones_messages::renderer::{DisplayChanged, LogicalCanvas};
 use bones_messages::{DecodeMessage, EncodeMessage, Message};
 use combat_state::{CombatState, DamageOutcome};
 use damage_reaction::DamageReaction;
 use game_messages::{
-    PauseChanged, PlayerDamaged, PlayerDefeated, RewardGranted, SessionReset, WILL_ENTITY_ID,
+    PauseChanged, PlayerDamaged, PlayerDefeated, PlayerStats, RewardGranted, SessionReset,
+    WILL_ENTITY_ID,
 };
-use bones_module_game_ui::bones::{Screen, SpriteIds};
-use bones_module_game_ui::Ui;
 use held_keys::HeldKeys;
 use player_state::PlayerState;
-
-/// The HUD's glyph atlases; clear of game-core's and the menu's sprite ids.
-const HUD_SPRITES: SpriteIds = SpriteIds { first: 0x7769_0000 };
 
 thread_local! {
     static HELD_KEYS: RefCell<HeldKeys> = RefCell::new(HeldKeys::default());
@@ -35,7 +31,8 @@ thread_local! {
     static COMBAT_STATE: RefCell<CombatState> = RefCell::new(CombatState::default());
     static DAMAGE_REACTION: RefCell<DamageReaction> = RefCell::new(DamageReaction::default());
     static PAUSED: Cell<bool> = const { Cell::new(false) };
-    static HUD: RefCell<Screen> = RefCell::new(Screen::new(Ui::new(hud::document()), HUD_SPRITES));
+    /// The stats the HUD last showed; `None` until the HUD is shown.
+    static HUD_SHOWN: Cell<Option<PlayerStats>> = const { Cell::new(None) };
 }
 
 fn publish_entity_op(op: EntityOp) {
@@ -65,13 +62,30 @@ fn publish_player_tint(tint: (u8, u8, u8, u8)) {
     });
 }
 
+/// Shows the HUD the first time and sends only the stats that changed.
 fn publish_game_ui() {
     let stats = COMBAT_STATE.with(|state| state.borrow().stats());
-    HUD.with(|hud| {
-        let mut hud = hud.borrow_mut();
-        hud::set_stats(hud.ui_mut(), stats);
-        hud.publish();
-    });
+    let previous = HUD_SHOWN.with(|shown| shown.replace(Some(stats)));
+    if previous == Some(stats) {
+        return;
+    }
+    let before = previous.map(hud::values);
+    for (index, (name, value)) in hud::values(stats).into_iter().enumerate() {
+        if before.is_some_and(|b| b[index].1 == value) {
+            continue;
+        }
+        bus::publish(&Set {
+            screen: hud::SCREEN,
+            name,
+            value: Value::Number(value),
+        });
+    }
+    if previous.is_none() {
+        bus::publish(&Show {
+            screen: hud::SCREEN,
+            document: hud::DOCUMENT,
+        });
+    }
 }
 
 fn reset_state() {
@@ -150,8 +164,10 @@ impl Guest for Component {
         publish_entity_op(EntityOp::Despawn {
             entity_id: WILL_ENTITY_ID,
         });
-        // The renderer keeps a sender's last draw batch; withdraw the HUD.
-        Screen::clear();
+        bus::publish(&Hide {
+            screen: hud::SCREEN,
+        });
+        HUD_SHOWN.with(|shown| shown.set(None));
         reset_state();
     }
 
@@ -164,8 +180,6 @@ impl Guest for Component {
         bus::subscribe::<EntityTransform>();
         bus::subscribe::<PlayerDamaged>();
         bus::subscribe::<RewardGranted>();
-        bus::subscribe::<LogicalCanvas>();
-        bus::subscribe::<DisplayChanged>();
         subscribe("core/tick");
 
         character::load_sprites();
@@ -223,9 +237,6 @@ impl Guest for Component {
     }
 
     fn on_message(topic: String, sender: String, payload: Vec<u8>) -> Option<Vec<u8>> {
-        if HUD.with(|hud| hud.borrow_mut().track_sizes(&topic, &sender, &payload)) {
-            return None;
-        }
         match topic.as_str() {
             KeyDown::TOPIC => {
                 if !PAUSED.with(Cell::get) {
