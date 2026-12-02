@@ -28,13 +28,8 @@ checksum = "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da"
 
 [[package]]
 name = "bones-messages"
-version = "1.4.0"
-
-[[package]]
-name = "bones-wasm-sdk"
-version = "1.4.0"
+version = "3.0.0"
 dependencies = [
- "bones-messages",
  "wit-bindgen",
 ]
 
@@ -134,7 +129,9 @@ dependencies = [
 name = "game-ui"
 version = "0.1.0"
 dependencies = [
+ "bones-messages",
  "fontdue",
+ "png",
  "schemars",
  "serde",
  "serde_json",
@@ -202,7 +199,6 @@ name = "level-one"
 version = "0.1.0"
 dependencies = [
  "bones-messages",
- "bones-wasm-sdk",
  "game-assets",
  "game-messages",
 ]
@@ -212,7 +208,6 @@ name = "level-three"
 version = "0.1.0"
 dependencies = [
  "bones-messages",
- "bones-wasm-sdk",
  "game-messages",
  "serde_json",
  "sprite-sheet",
@@ -223,7 +218,6 @@ name = "level-two"
 version = "0.1.0"
 dependencies = [
  "bones-messages",
- "bones-wasm-sdk",
  "game-assets",
  "game-messages",
  "sprite-sheet",
@@ -263,8 +257,8 @@ name = "menu"
 version = "0.1.0"
 dependencies = [
  "bones-messages",
- "bones-wasm-sdk",
  "game-messages",
+ "game-ui",
 ]
 
 [[package]]
@@ -564,8 +558,8 @@ name = "will"
 version = "0.1.0"
 dependencies = [
  "bones-messages",
- "bones-wasm-sdk",
  "game-messages",
+ "game-ui",
  "sprite-sheet",
 ]
 

@@ -5,6 +5,8 @@
 //! turns a [`Frame`] into bones `gfx/*` messages and bones `input/*` into
 //! [`Input`].
 
+#[cfg(feature = "bones")]
+pub mod bones;
 mod fonts;
 mod layout;
 mod model;

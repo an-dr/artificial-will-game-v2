@@ -401,3 +401,45 @@ fn schema_describes_documents() {
     assert!(parsed["properties"]["root"].is_object(), "{schema}");
     assert!(schema.contains("\"button\""));
 }
+
+#[test]
+fn theme_text_size_is_the_default_size() {
+    let small = r#"{ "root": { "type": "label", "id": "t", "text": "abc" } }"#;
+    let large = r#"{ "theme": { "text_size": 36 }, "root": { "type": "label", "id": "t", "text": "abc" } }"#;
+    let h = |json| {
+        rect_of(line(
+            &Ui::from_json(json).unwrap().layout_dump(800, 600),
+            "#t",
+        ))
+        .3
+    };
+    assert!(h(large) > h(small) * 3 / 2, "{} vs {}", h(large), h(small));
+}
+
+#[test]
+fn documents_inherit_a_shared_theme_without_overriding_their_own() {
+    let base = crate::parse_document(
+        r##"{ "theme": { "colors": { "panel": "#111111", "accent": "#222222" } },
+             "styles": { "title": { "size": 30 } } }"##,
+    )
+    .unwrap();
+    let mut doc = crate::parse_document(
+        r##"{ "theme": { "colors": { "accent": "#333333" } },
+             "root": { "type": "label", "text": "x", "class": "title" } }"##,
+    )
+    .unwrap();
+    doc.inherit(&base);
+    assert_eq!(doc.theme.colors["panel"], "#111111");
+    assert_eq!(doc.theme.colors["accent"], "#333333", "own colour wins");
+    let mut ui = Ui::new(doc);
+    assert!(ui.diagnostics().is_empty(), "{:?}", ui.diagnostics());
+}
+
+#[test]
+fn swapping_documents_resets_focus_to_the_first_button() {
+    let mut ui = Ui::from_json(PAUSE).unwrap();
+    ui.input(Input::Key(Key::Down));
+    assert_eq!(ui.focused().as_deref(), Some("quit"));
+    ui.set_document(crate::parse_document(PAUSE).unwrap());
+    assert_eq!(ui.focused().as_deref(), Some("resume"));
+}
