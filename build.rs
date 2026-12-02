@@ -14,6 +14,9 @@ fn main() {
     println!("cargo:rerun-if-changed=extensions/Cargo.lock");
     println!("cargo:rerun-if-changed=extensions/game-messages/Cargo.toml");
     println!("cargo:rerun-if-changed=extensions/game-messages/src");
+    println!("cargo:rerun-if-changed=extensions/game-ui/Cargo.toml");
+    println!("cargo:rerun-if-changed=extensions/game-ui/src");
+    println!("cargo:rerun-if-changed=extensions/game-ui/fonts");
     println!("cargo:rerun-if-changed=extensions/level-one/Cargo.toml");
     println!("cargo:rerun-if-changed=extensions/level-one/src");
     println!("cargo:rerun-if-changed=extensions/level-one/assets");
