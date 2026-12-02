@@ -4,7 +4,7 @@ One Cargo workspace containing the WASM extensions (game logic loaded by
 [bones](../vendor/bones) at runtime) and their small shared
 libraries: `game-messages`, [sprite-sheet](sprite-sheet) (sheet and pack
 manifest parsing), [game-assets](game-assets) (the embedded third-party
-packs), and [game-ui](game-ui) (declarative game UI: menus and HUDs as
+packs), and [bones-module-game-ui](bones-module-game-ui) (declarative game UI: menus and HUDs as
 documents). Sharing a workspace means one `target/`, so building
 every extension is one command with a predictable output directory — no
 per-extension build step, no copying `.wasm` files into place:

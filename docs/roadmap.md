@@ -14,7 +14,7 @@ That was the natural shape on bones 4, where extensions were the way to add beha
 flowchart LR
   subgraph native["game binary (native)"]
     Session["session and flow"]
-    UI["game-ui module"]
+    UI["bones-module-game-ui module"]
     Will["Will: rules and progression"]
     Kit["gameplay kit: enemies, pickups, pushables"]
     Loader["area loader"]
@@ -28,7 +28,7 @@ flowchart LR
 | Part | Lives as | Persists across areas |
 | --- | --- | --- |
 | Session and flow: start, pause, area changes, game over, save | native | yes |
-| UI: menus, HUD, dialogs, running [game-ui](../extensions/game-ui/README.md) | native bones module | yes |
+| UI: menus, HUD, dialogs, running [game-ui](../extensions/bones-module-game-ui/README.md) | native bones module | yes |
 | Will's rules, stats, and progression | native | yes |
 | Will's body: sprite and collider | spawned into each area by the core | no |
 | Gameplay kit: enemy behaviours, pickups, pushables, damage | native, configured by area data | — |
@@ -49,14 +49,14 @@ For this project, that means:
 - Shared behaviour is written once instead of once per level.
 - Most areas need no code: an agent or a designer adds an area by writing data.
 - Will and the UI are not torn down on every area change.
-- `game-ui` becomes a native bones module, which is the form it needs for upstreaming.
+- `bones-module-game-ui` becomes a native bones module, which is the form it needs for upstreaming.
 
 ## Steps
 
 Each step leaves the game playable and has its own Spec flow.
 
-1. **Upstream the bones patch and `game-ui`.** Land `screen_space` on `gfx/draw-sprite` (bones `feature/game-ui`) and move `game-ui` into bones as a crate, still usable from guests. Done when `vendor/bones` points at a bones release again.
-2. **Native UI module.** Run `game-ui` as a native module that owns screens and input. Guests and native code ask it to show documents and receive actions over the bus. That is the cross-language UI contract ADR-001 postponed, and it now has two users. Done when the menu and HUD render through the module and the `game-ui/frame` tests still pass.
+1. **Upstream the bones patch and `bones-module-game-ui`.** For now both stay in this repository: the `screen_space` patch on `gfx/draw-sprite` lives on the vendored bones branch `feature/game-ui`, and the crate already carries the `bones-module-*` name bones uses for modules. When the time comes, land the patch and move the crate into bones unchanged. Done when `vendor/bones` points at a bones release again.
+2. **Native UI module.** Run `bones-module-game-ui` as a native module that owns screens and input. Guests and native code ask it to show documents and receive actions over the bus. That is the cross-language UI contract ADR-001 postponed, and it now has two users. Done when the menu and HUD render through the module and the `game-ui/frame` tests still pass.
 3. **Native session and Will.** Move the menu's flow and Will's rules into native modules. The session owns the extension manager and loads only areas. Will's stats survive area changes; its body is spawned per area. Done when level changes no longer load or unload `will`.
 4. **Gameplay kit.** Move the slime behaviour, pushable boxes, coin rewards, and damage into native behaviours configured by parameters. Done when level two's slimes are configured, not coded.
 5. **Data-driven areas.** Define the area format (the TMX map plus an entity and config file), add a native area loader, and convert the three levels. Done when level one and White Harbour ship without code.
@@ -78,7 +78,7 @@ These are the project owner's to make. Each should be settled before the step th
 
 ## What carries over
 
-- The `game-ui` document model, the screen documents, and their tests. Only the adapter changes from guest to native.
+- The `bones-module-game-ui` document model, the screen documents, and their tests. Only the adapter changes from guest to native.
 - The game's message types in `game-messages`, as the bus contract between core and areas.
 - The asset layout and `game-assets` packs, and the TMX maps.
 - The `game-ui/frame` topic as the way tests and agents read the screen.

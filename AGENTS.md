@@ -55,10 +55,10 @@ bus) with game behavior shipped as WASM extensions.
   extension's `.wasm` lands in one predictable directory. Prefer the typed
   `bones_messages::guest::bus::publish(&msg)` / `bus::subscribe::<M>()` over
   raw topic strings.
-- Game UI (menus, HUD) is written as `extensions/game-ui` documents, never as
+- Game UI (menus, HUD) is written as `extensions/bones-module-game-ui` documents, never as
   hand-placed draw calls and never with bones' egui widgets, which are for
   application UI ([ADR-001](docs/adr/ADR-001-game-ui-as-declarative-data.md)).
-  `game-ui` contains nothing game-specific, so it can move into bones.
+  `bones-module-game-ui` contains nothing game-specific, so it can move into bones.
 - `vendor/bones` tracks its `feature/game-ui` branch (bones 6 plus
   screen-space `gfx/draw-sprite`) until that lands upstream.
 - The planned architecture change — native always-loaded core, data-driven

@@ -1,7 +1,7 @@
-//! Will's HUD: a `game-ui` document bound to the player's stats.
+//! Will's HUD: a `bones-module-game-ui` document bound to the player's stats.
 
 use game_messages::PlayerStats;
-use game_ui::{parse_document, Document, Ui};
+use bones_module_game_ui::{parse_document, Document, Ui};
 
 use crate::combat_state::EXPERIENCE_PER_LEVEL;
 

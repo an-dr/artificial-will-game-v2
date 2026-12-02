@@ -63,9 +63,9 @@ fn pump(built: &mut bones_kernel::BuiltKernel, frames: usize) {
     }
 }
 
-/// `game-ui` screens publish their text layout here whenever it changes
-/// (`game_ui::bones::FRAME_TOPIC`); text itself is drawn as glyph sprites.
-const UI_FRAME: &str = "game-ui/frame";
+/// `bones-module-game-ui` screens publish their text layout here whenever it changes
+/// (`bones_module_game_ui::bones::FRAME_TOPIC`); text itself is drawn as glyph sprites.
+const UI_FRAME: &str = "bones-module-game-ui/frame";
 
 /// The latest screen text `sender` published, if any.
 fn last_frame(events: &[Envelope], sender: &str) -> Option<String> {
@@ -110,7 +110,7 @@ fn menu_controls_level_load_unload_and_switch_lifecycle() {
     let graphics_spy = built
         .runner
         .bus()
-        .register("game-ui-test", move |event: &Envelope| {
+        .register("bones-module-game-ui-test", move |event: &Envelope| {
             graphics_sink.lock().unwrap().push(event.clone());
         });
     graphics_spy.subscribe("gfx/*");

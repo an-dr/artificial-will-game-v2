@@ -12,4 +12,4 @@ crate-type = ["cdylib"]
 [dependencies]
 bones-messages = { path = "../../vendor/bones/crates/bones-messages", features = ["guest"] }
 game-messages = { path = "../game-messages" }
-game-ui = { path = "../game-ui", features = ["bones"] }
+bones-module-game-ui = { path = "../bones-module-game-ui", features = ["bones"] }

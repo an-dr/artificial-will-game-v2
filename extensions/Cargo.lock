@@ -34,6 +34,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "bones-module-game-ui"
+version = "0.1.0"
+dependencies = [
+ "bones-messages",
+ "fontdue",
+ "png",
+ "schemars",
+ "serde",
+ "serde_json",
+ "taffy",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -123,19 +136,6 @@ name = "game-messages"
 version = "0.1.0"
 dependencies = [
  "bones-messages",
-]
-
-[[package]]
-name = "game-ui"
-version = "0.1.0"
-dependencies = [
- "bones-messages",
- "fontdue",
- "png",
- "schemars",
- "serde",
- "serde_json",
- "taffy",
 ]
 
 [[package]]
@@ -257,8 +257,8 @@ name = "menu"
 version = "0.1.0"
 dependencies = [
  "bones-messages",
+ "bones-module-game-ui",
  "game-messages",
- "game-ui",
 ]
 
 [[package]]
@@ -558,8 +558,8 @@ name = "will"
 version = "0.1.0"
 dependencies = [
  "bones-messages",
+ "bones-module-game-ui",
  "game-messages",
- "game-ui",
  "sprite-sheet",
 ]
 
