@@ -24,7 +24,7 @@ That was the natural shape on bones 4, where extensions were the way to add beha
 flowchart LR
   subgraph native["game binary (native)"]
     Session["session and flow"]
-    UI["bones-module-game-ui module"]
+    UI["game-ui module"]
     Will["Will: rules and progression"]
     Kit["gameplay kit: enemies, pickups, pushables"]
     Loader["area loader"]
@@ -38,7 +38,7 @@ flowchart LR
 | Part | Lives as | Persists across areas |
 | --- | --- | --- |
 | Session and flow: start, pause, area changes, game over, save | native | yes |
-| UI: menus, HUD, dialogs, running [game-ui](../extensions/bones-module-game-ui/README.md) | native bones module | yes |
+| UI: menus, HUD, dialogs, running [game-ui](../vendor/bones/crates/bones-kernel/bones-module-game-ui/README.md) | native bones module (done) | yes |
 | Will's rules, stats, and progression | native | yes |
 | Will's body: sprite and collider | spawned into each area by the core | no |
 | Gameplay kit: enemy behaviours, pickups, pushables, damage | native, configured by area data | — |
@@ -59,19 +59,20 @@ For this project, that means:
 - Shared behaviour is written once instead of once per level.
 - Most areas need no code: an agent or a designer adds an area by writing data.
 - Will and the UI are not torn down on every area change.
-- `bones-module-game-ui` becomes a native bones module, usable by any bones game.
+- The game-ui module is a bones module, usable by any bones game.
 
 ## Steps
 
 Each step leaves the game playable and has its own Spec flow.
 
-1. **Native UI module in bones.** Turn `bones-module-game-ui` from a library compiled into each guest into a native module, developed inside the vendored bones as `crates/bones-module-game-ui` and registered by the game with `Kernel::module`. In more detail:
-   - **One owner for all UI.** The module owns screens, fonts, the glyph atlas, focus, and input. Screens form a stack, and input goes to the top screen that takes input, which replaces the hand-picked layers of today's menu and HUD.
-   - **Bus contract.** `game-ui/show` (a screen id, a layer, and a JSON document), `hide`, `set` (values and lists), `action` (to the owner), and `frame` (the layout dump, unchanged). `set` and `action` are typed bones messages; only the document body is JSON.
-   - **Ownership.** The sender that shows a screen owns it and alone receives its actions. The module removes a guest's screens when the guest unloads.
-   - **Drawing.** First find out whether a native module can draw in screen space through the renderer's service (bones ADR-031). If so, the module draws that way, and the `screen_space` field on `gfx/draw-sprite` may be replaced. Choose whichever is the better engine design, and fix the stretched screen-space text on windows with a different aspect ratio at the same time.
-   - **Guests.** Menu and Will drop their dependency on the crate. They send documents and values, and handle action strings.
-   - **Done when** the menu and HUD render through the module, the `game-ui/frame` tests still pass, and bones `cargo xtask test` is green.
+1. **Native UI module in bones.** Done: `bones-module-game-ui` is a native module in the vendored bones, behind the kernel's `game-ui` feature, registered in `src/main.rs` ([architecture](architecture.md#game-ui)).
+   - Screens form a stack by layer; input goes to the top screen that has a button or a Back action.
+   - Owners use typed `game-ui/show`, `hide`, `set`, and `action`; only documents and list values are JSON. The module removes an extension's screens when it stops.
+   - A theme-only document, shown under a name, is the owner's shared theme; other documents name it with `extends`.
+   - It draws through the renderer's `draw-target`, which bones now lets several modules share. The `screen_space` patch on `gfx/draw-sprite` is gone.
+   - The UI keeps the canvas's scale and fills the window, so text no longer stretches on another aspect ratio.
+   - Without a window it still takes input and publishes `game-ui/frame`, so headless tests drive the menus.
+   - Left open: images in documents, fonts beyond the embedded one, and text rasterised at the window's scale.
 2. **Native session and Will.** Move the menu's flow and Will's rules into native modules. The session owns the extension manager and loads only areas. Will's stats survive area changes; its body is spawned per area. Done when level changes no longer load or unload `will`.
 3. **Gameplay kit.** Move the slime behaviour, pushable boxes, coin rewards, and damage into native behaviours configured by parameters. The reusable behaviours go into bones; anything specific to this game stays here. Done when level two's slimes are configured, not coded.
 4. **Data-driven areas.** Define the area format (the TMX map plus an entity and config file), add a native area loader to bones, and convert the three levels. Done when level one and White Harbour ship without code.
@@ -86,7 +87,6 @@ These are the project owner's to make. Each should be settled before the step th
 
 | Decision | Options | Needed by |
 | --- | --- | --- |
-| Screen-space drawing | Keep the `screen_space` field on `gfx/draw-sprite`, or draw through a renderer service from native modules | step 1 |
 | When to upstream | After each step, or once several bones capabilities are proven by the game | step 6 |
 | Hot reload for core parts | Accept losing it for menu and Will (areas keep it), or keep a dev-only WASM build of them | step 2 |
 | What an area can contain | Data only, or data plus scripts that may also request UI (shops, dialogue) | step 4 |
@@ -96,7 +96,7 @@ These are the project owner's to make. Each should be settled before the step th
 
 ## What carries over
 
-- The `bones-module-game-ui` document model, the screen documents, and their tests. Only the adapter changes from guest to native.
+- The game-ui document model, the screen documents, and their tests.
 - The game's message types in `game-messages`, as the bus contract between core and areas.
 - The asset layout and `game-assets` packs, and the TMX maps.
 - The `game-ui/frame` topic as the way tests and agents read the screen.

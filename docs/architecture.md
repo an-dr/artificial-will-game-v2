@@ -67,7 +67,7 @@ idle/walk/attack/hurt state machine, three session lives, damage invulnerability
 coins, XP, derived level, and defeat signaling. It builds each melee request
 from game-core's latest authoritative Will transform; the active level selects
 at most one nearest target in the directional lane and confirms the result.
-Will shows a compact HUD as a `bones-module-game-ui` document bound to its stats. Damage alternates the character sprite's tint between red and
+Will shows a compact HUD as a game-ui screen bound to its stats. Damage alternates the character sprite's tint between red and
 white while knockback runs; enemy damage feedback stays within each enemy's
 own Hurt animation instead of adding detached world-space markers. Its
 bindings are isolated from pure state modules, and it uses bones
@@ -76,7 +76,7 @@ Switching animation or tint changes presentation in place and never replaces
 Will's transform or collider.
 
 The persistent `menu` component owns start, pause, settings, and level-selection
-screens as `bones-module-game-ui` documents and gives their actions meaning; navigation
+screens as game-ui documents and gives their actions meaning; navigation
 state and the screen flow stay in the menu. It queries display modes from the native host,
 applies resolution and fullscreen changes through typed renderer messages,
 and stores a strict versioned preference record through bones persistence.
@@ -87,17 +87,44 @@ and reset game-core.
 
 ## Game UI
 
-Menus and the HUD are written as data, not drawing code
-([ADR-001](adr/ADR-001-game-ui-as-declarative-data.md)). The
-[game-ui](../extensions/bones-module-game-ui/README.md) crate reads a screen document — a
-tree of layout containers and widgets with a theme — fills in the values the
-game sets by name, lays it out with flexbox, and draws it in screen space as
-rectangles and glyph sprites from its own font atlases. It turns keyboard,
-mouse, and gamepad input into the action names the document declares, and
-publishes each screen's text layout on `game-ui/frame` whenever it changes,
-so tests and tools can read what is on screen. The crate holds nothing
-specific to Artificial Will and is meant to move into bones; screen-space
-sprites, which it needs, are a patch on bones' `feature/game-ui` branch.
+Menus and the HUD are written as data, not drawing code, and run in the bones
+[game-ui module](../vendor/bones/crates/bones-kernel/bones-module-game-ui/README.md)
+that `src/main.rs` registers.
+
+- **Screens are documents.** Each screen is a JSON document: a tree of
+  flexbox containers and widgets with a theme, values bound by name, and
+  actions as strings. The menu's screens extend `screens/theme.json`, which
+  it shows once as `theme`; Will's HUD is `screens/hud.json`.
+- **Owners talk to the module over the bus.** The menu and Will show
+  documents with `game-ui/show`, set the values they bind with
+  `game-ui/set`, and give meaning to the `game-ui/action` strings their
+  buttons send. They link no UI code.
+- **One owner for all screens.** The module stacks screens by layer, so the
+  menus cover the HUD, and gives keyboard, mouse, and gamepad input to the
+  top screen only. It removes an extension's screens when the extension stops.
+- **Drawn above the scene.** The module draws through the renderer's
+  shared draw-target. The UI keeps the logical canvas's scale and fills the
+  window.
+- **Readable without pixels.** Every change publishes the layout of all
+  screens on `game-ui/frame`, which end-to-end tests and agents read. The
+  module also runs headless.
+
+Why this shape:
+
+- Bones' own `ui` module is egui, built for application UI in the desktop's
+  look; game menus and HUDs need focus navigation, gamepad input, and a
+  game's own styling.
+- Screens written as data can be added and checked without drawing code,
+  by people and agents, the way established engines author game UI.
+- An earlier version compiled the UI into each extension as a library. Each
+  guest then kept its own fonts and atlases, layering was by convention, and
+  nothing arbitrated input, so the UI became one module.
+- The module is generic and lives in the vendored bones (`feature/game-ui`
+  branch), so the next bones game starts with it.
+
+Known limits: a key takes a few frames to change a screen (game-ui routes
+it, the owner acts, game-ui shows the next screen); images in documents are
+not drawn yet.
 
 ## Fidelity to v1
 

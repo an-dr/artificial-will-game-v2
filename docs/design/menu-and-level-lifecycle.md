@@ -43,11 +43,11 @@ Start provides Start, Settings, and Quit. Pause provides Resume, Settings,
 Level Selection, Main Menu, and Quit. Game Over replaces the scene with a
 black screen, a large red title, and an Enter prompt to return to Start.
 
-Each screen is a [game-ui](../../extensions/bones-module-game-ui/README.md) document in
-`extensions/menu/screens/`, sharing `theme.json`. The documents send action
+Each screen is a [game-ui](../../vendor/bones/crates/bones-kernel/bones-module-game-ui/README.md) document in
+`extensions/menu/screens/`, extending `theme.json`, which the menu shows once as `theme`. The documents send action
 names (`start`, `level:two`, `resolution:3`); the menu gives them meaning and
 sets the values they show, such as the fullscreen state and the resolution
-list. bones-module-game-ui draws them in screen space and handles the mouse, arrow/WASD
+list. The game-ui module draws them above the HUD and handles the mouse, arrow/WASD
 keys, the gamepad, Enter/Space activation, and Escape as each screen's way
 back. Escape during gameplay, when no screen shows, is read by the menu
 itself and opens the pause screen.
