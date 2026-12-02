@@ -55,12 +55,17 @@ bus) with game behavior shipped as WASM extensions.
   extension's `.wasm` lands in one predictable directory. Prefer the typed
   `bones_messages::guest::bus::publish(&msg)` / `bus::subscribe::<M>()` over
   raw topic strings.
-- Game UI (menus, HUD) is written as `extensions/bones-module-game-ui` documents, never as
-  hand-placed draw calls and never with bones' egui widgets, which are for
-  application UI ([ADR-001](docs/adr/ADR-001-game-ui-as-declarative-data.md)).
-  `bones-module-game-ui` contains nothing game-specific, so it can move into bones.
-- `vendor/bones` tracks its `feature/game-ui` branch (bones 6 plus
-  screen-space `gfx/draw-sprite`) until that lands upstream.
+- Game UI (menus, HUD) is written as JSON screen documents shown through the
+  bones `game-ui` module over `game-ui/*`, never as hand-placed draw calls and
+  never with bones' egui widgets, which are for application UI
+  ([docs/architecture.md](docs/architecture.md#game-ui); format in
+  [the module README](vendor/bones/crates/bones-kernel/bones-module-game-ui/README.md)).
+- Decisions are recorded by updating the architecture and design docs, not
+  as ADRs.
+- Generic capabilities are built in the vendored bones, to bones' standards,
+  not in this repository ([docs/roadmap.md](docs/roadmap.md)).
+- `vendor/bones` tracks its `feature/game-ui` branch (bones 6 plus the
+  game-ui module and a shareable draw-target) until that lands upstream.
 - The planned architecture change — native always-loaded core, data-driven
   levels — is in [docs/roadmap.md](docs/roadmap.md).
 - No custom build scripts (PowerShell or otherwise) in this repo. Plain
