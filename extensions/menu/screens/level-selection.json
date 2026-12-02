@@ -1,0 +1,22 @@
+{
+  "layer": 250,
+  "back": "back",
+  "root": {
+    "type": "stack", "class": "screen",
+    "children": [
+      { "type": "spacer", "class": "backdrop", "visible": "menu.backdrop" },
+      { "type": "column", "class": "center", "children": [
+        { "type": "column", "class": "panel", "children": [
+          { "type": "column", "class": "header", "children": [
+            { "type": "label", "class": "title", "text": "SELECT LEVEL" },
+            { "type": "label", "class": "subtitle", "text": "Choose where Will wakes" }
+          ] },
+          { "type": "button", "text": "Level One", "action": "level:one" },
+          { "type": "button", "text": "Level Two", "action": "level:two" },
+          { "type": "button", "text": "White Harbour", "action": "level:three" },
+          { "type": "button", "text": "Back", "action": "back" }
+        ] }
+      ] }
+    ]
+  }
+}

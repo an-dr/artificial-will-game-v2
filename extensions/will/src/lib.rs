@@ -8,20 +8,26 @@ mod hud;
 mod player_mode;
 mod player_state;
 
-use bones_wasm_sdk::bus;
+use bones_messages::guest::bus;
 use std::cell::{Cell, RefCell};
 
 use bones_messages::game_core::{EntityOp, EntityOpMessage, EntityTransform};
+use bones_messages::guest::bindings::bones::extension::host_api::{log, subscribe, Level};
 use bones_messages::input::{KeyDown, KeyUp};
+use bones_messages::renderer::{DisplayChanged, LogicalCanvas};
 use bones_messages::{DecodeMessage, EncodeMessage, Message};
-use bones_wasm_sdk::bindings::bones::extension::host_api::{log, publish, subscribe, Level};
 use combat_state::{CombatState, DamageOutcome};
 use damage_reaction::DamageReaction;
 use game_messages::{
     PauseChanged, PlayerDamaged, PlayerDefeated, RewardGranted, SessionReset, WILL_ENTITY_ID,
 };
+use game_ui::bones::{Screen, SpriteIds};
+use game_ui::Ui;
 use held_keys::HeldKeys;
 use player_state::PlayerState;
+
+/// The HUD's glyph atlases; clear of game-core's and the menu's sprite ids.
+const HUD_SPRITES: SpriteIds = SpriteIds { first: 0x7769_0000 };
 
 thread_local! {
     static HELD_KEYS: RefCell<HeldKeys> = RefCell::new(HeldKeys::default());
@@ -29,6 +35,7 @@ thread_local! {
     static COMBAT_STATE: RefCell<CombatState> = RefCell::new(CombatState::default());
     static DAMAGE_REACTION: RefCell<DamageReaction> = RefCell::new(DamageReaction::default());
     static PAUSED: Cell<bool> = const { Cell::new(false) };
+    static HUD: RefCell<Screen> = RefCell::new(Screen::new(Ui::new(hud::document()), HUD_SPRITES));
 }
 
 fn publish_entity_op(op: EntityOp) {
@@ -60,9 +67,11 @@ fn publish_player_tint(tint: (u8, u8, u8, u8)) {
 
 fn publish_game_ui() {
     let stats = COMBAT_STATE.with(|state| state.borrow().stats());
-    for command in hud::commands(stats) {
-        command.publish_with(publish);
-    }
+    HUD.with(|hud| {
+        let mut hud = hud.borrow_mut();
+        hud::set_stats(hud.ui_mut(), stats);
+        hud.publish();
+    });
 }
 
 fn reset_state() {
@@ -132,7 +141,7 @@ fn start_damage_reaction(message: PlayerDamaged) {
     publish_player_tint(DAMAGE_REACTION.with(|reaction| reaction.borrow().tint()));
 }
 
-use bones_wasm_sdk::Guest;
+use bones_messages::guest::Guest;
 
 struct Component;
 
@@ -141,6 +150,8 @@ impl Guest for Component {
         publish_entity_op(EntityOp::Despawn {
             entity_id: WILL_ENTITY_ID,
         });
+        // The renderer keeps a sender's last draw batch; withdraw the HUD.
+        Screen::clear();
         reset_state();
     }
 
@@ -153,6 +164,8 @@ impl Guest for Component {
         bus::subscribe::<EntityTransform>();
         bus::subscribe::<PlayerDamaged>();
         bus::subscribe::<RewardGranted>();
+        bus::subscribe::<LogicalCanvas>();
+        bus::subscribe::<DisplayChanged>();
         subscribe("core/tick");
 
         character::load_sprites();
@@ -210,6 +223,9 @@ impl Guest for Component {
     }
 
     fn on_message(topic: String, sender: String, payload: Vec<u8>) -> Option<Vec<u8>> {
+        if HUD.with(|hud| hud.borrow_mut().track_sizes(&topic, &sender, &payload)) {
+            return None;
+        }
         match topic.as_str() {
             KeyDown::TOPIC => {
                 if !PAUSED.with(Cell::get) {
@@ -268,7 +284,7 @@ impl Guest for Component {
 }
 
 #[cfg(not(test))]
-bones_wasm_sdk::export!(Component);
+bones_messages::guest::export!(Component);
 
 #[cfg(test)]
 mod tests;

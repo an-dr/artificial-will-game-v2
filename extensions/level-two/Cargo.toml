@@ -10,8 +10,7 @@ dist-group = "levels"
 crate-type = ["cdylib"]
 
 [dependencies]
-bones-messages = { path = "../../vendor/bones/crates/bones-messages" }
+bones-messages = { path = "../../vendor/bones/crates/bones-messages", features = ["guest"] }
 game-assets = { path = "../game-assets" }
 game-messages = { path = "../game-messages" }
 sprite-sheet = { path = "../sprite-sheet" }
-bones-wasm-sdk = { path = "../../vendor/bones/crates/bones-wasm-sdk" }

@@ -49,11 +49,20 @@ bus) with game behavior shipped as WASM extensions.
   Cargo treats an un-excluded ancestor workspace as a conflict ("multiple
   workspace roots found").
 - Game logic lives under `extensions/` as WASM components built on
-  `bones-wasm-sdk` (`vendor/bones/crates/bones-wasm-sdk`; the `game-ui`
-  feature for the menu and HUD), all members of one separate Cargo workspace
-  (`extensions/Cargo.toml`, target `wasm32-wasip2`) so every extension's
-  `.wasm` lands in one predictable directory. Prefer the SDK's typed
-  `bus::publish(&msg)` / `bus::subscribe::<M>()` over raw topic strings.
+  `bones-messages` with its `guest` feature
+  (`vendor/bones/crates/bones-messages`), all members of one separate Cargo
+  workspace (`extensions/Cargo.toml`, target `wasm32-wasip2`) so every
+  extension's `.wasm` lands in one predictable directory. Prefer the typed
+  `bones_messages::guest::bus::publish(&msg)` / `bus::subscribe::<M>()` over
+  raw topic strings.
+- Game UI (menus, HUD) is written as `extensions/game-ui` documents, never as
+  hand-placed draw calls and never with bones' egui widgets, which are for
+  application UI ([ADR-001](docs/adr/ADR-001-game-ui-as-declarative-data.md)).
+  `game-ui` contains nothing game-specific, so it can move into bones.
+- `vendor/bones` tracks its `feature/game-ui` branch (bones 6 plus
+  screen-space `gfx/draw-sprite`) until that lands upstream.
+- The planned architecture change — native always-loaded core, data-driven
+  levels — is in [docs/roadmap.md](docs/roadmap.md).
 - No custom build scripts (PowerShell or otherwise) in this repo. Plain
   `cargo build`/`cargo run` is enough for day-to-day iteration — builds the
   game *and* extensions (root `build.rs` builds the `extensions/` workspace

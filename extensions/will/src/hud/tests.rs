@@ -1,56 +1,51 @@
 use super::*;
 
+fn dump(stats: PlayerStats) -> String {
+    let mut ui = Ui::new(document());
+    set_stats(&mut ui, stats);
+    assert!(ui.diagnostics().is_empty(), "{:?}", ui.diagnostics());
+    ui.layout_dump(800, 600)
+}
+
 #[test]
 fn hud_is_a_compact_screen_space_status_strip() {
-    let commands = commands(PlayerStats {
+    let dump = dump(PlayerStats {
         lives: 2,
         experience: 4,
         level: 2,
         coins: 7,
     });
-
-    assert_eq!(commands.len(), 8);
-    assert!(commands.iter().any(|command| {
-        matches!(
-            command,
-            DrawCommand::Text { text, .. } if text == "LIVES 2"
-        )
-    }));
-    assert!(commands
-        .iter()
-        .any(|command| { matches!(command, DrawCommand::Text { text, .. } if text == "LV 2") }));
-    assert!(commands
-        .iter()
-        .any(|command| { matches!(command, DrawCommand::Text { text, .. } if text == "XP 4") }));
-    assert!(commands.iter().any(|command| {
-        matches!(
-            command,
-            DrawCommand::Text { text, .. } if text == "COINS 7"
-        )
-    }));
+    for text in ["\"LIVES 2\"", "\"LV 2\"", "\"XP 4\"", "\"COINS 7\""] {
+        assert!(dump.contains(text), "{text} missing from\n{dump}");
+    }
+    let strip = dump.lines().find(|l| l.contains("#hud")).unwrap();
+    assert!(strip.ends_with("@14,14 438x54"), "{strip}");
 }
 
 #[test]
 fn experience_bar_tracks_progress_inside_the_current_level() {
-    let commands = commands(PlayerStats {
+    let dump = dump(PlayerStats {
         lives: 3,
         experience: 5,
         level: 2,
         coins: 0,
     });
-    assert!(commands.iter().any(|command| {
-        matches!(
-            command,
-            DrawCommand::Rectangle {
-                bounds: Rect {
-                    x: 260,
-                    y: 37,
-                    width: 38,
-                    height: 8,
-                },
-                color,
-                ..
-            } if *color == EXPERIENCE
-        )
-    }));
+    // Level 2 starts at 3 XP, so 5 XP is 2 of the 3 the level needs.
+    assert!(dump.contains("bar #xp-bar [67%]"), "{dump}");
+}
+
+#[test]
+fn hud_labels_fit_inside_the_strip() {
+    let dump = dump(PlayerStats {
+        lives: 3,
+        experience: 99,
+        level: 34,
+        coins: 999,
+    });
+    let coins = dump.lines().find(|l| l.contains("#coins")).unwrap();
+    let at = coins.rsplit_once('@').unwrap().1;
+    let (pos, size) = at.split_once(' ').unwrap();
+    let x: i32 = pos.split_once(',').unwrap().0.parse().unwrap();
+    let w: i32 = size.split_once('x').unwrap().0.parse().unwrap();
+    assert!(x + w <= 14 + 438 - 14, "{coins}");
 }

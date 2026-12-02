@@ -1,0 +1,16 @@
+{
+  "layer": 250,
+  "theme": {
+    "colors": { "title": "#ff2a34", "prompt": "#cdd2d8" },
+    "button": { "background": "#00000000", "color": "prompt", "size": 18 }
+  },
+  "root": {
+    "type": "stack", "class": "screen", "background": "#000000",
+    "children": [
+      { "type": "label", "text": "GAME OVER", "size": 64, "color": "title", "text_align": "center",
+        "position": "absolute", "left": 0, "right": 0, "top": "35%" },
+      { "type": "button", "text": "PRESS ENTER TO MAIN MENU", "action": "main-menu",
+        "position": "absolute", "left": 0, "right": 0, "top": "57%" }
+    ]
+  }
+}

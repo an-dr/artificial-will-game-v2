@@ -10,6 +10,6 @@ dist-group = "core"
 crate-type = ["cdylib"]
 
 [dependencies]
-bones-messages = { path = "../../vendor/bones/crates/bones-messages" }
+bones-messages = { path = "../../vendor/bones/crates/bones-messages", features = ["guest"] }
 game-messages = { path = "../game-messages" }
-bones-wasm-sdk = { path = "../../vendor/bones/crates/bones-wasm-sdk", features = ["game-ui"] }
+game-ui = { path = "../game-ui", features = ["bones"] }

@@ -64,8 +64,7 @@ idle/walk/attack/hurt state machine, three session lives, damage invulnerability
 coins, XP, derived level, and defeat signaling. It builds each melee request
 from game-core's latest authoritative Will transform; the active level selects
 at most one nearest target in the directional lane and confirms the result.
-Will renders a compact screen-space HUD through bones' theme-free `game-ui`
-primitives. Damage alternates the character sprite's tint between red and
+Will shows a compact HUD as a `game-ui` document bound to its stats. Damage alternates the character sprite's tint between red and
 white while knockback runs; enemy damage feedback stays within each enemy's
 own Hurt animation instead of adding detached world-space markers. Its
 bindings are isolated from pure state modules, and it uses bones
@@ -74,17 +73,28 @@ Switching animation or tint changes presentation in place and never replaces
 Will's transform or collider.
 
 The persistent `menu` component owns start, pause, settings, and level-selection
-screens. It renders them as screen-space rectangles and text through the game
-renderer, performs mouse hit-testing in the same logical canvas, and consumes
-keyboard navigation directly. Shared theme-free layout and interaction
-mechanics come from bones `game-ui`; Artificial Will retains its colors,
-labels, and navigation state. It queries display modes from the native host,
+screens as `game-ui` documents and gives their actions meaning; navigation
+state and the screen flow stay in the menu. It queries display modes from the native host,
 applies resolution and fullscreen changes through typed renderer messages,
 and stores a strict versioned preference record through bones persistence.
 It also consumes Will's authenticated defeat event, pauses the world behind a
 game-over screen, and waits for Enter. Returning to the main screen then uses
 the normal transactional session teardown: pause, unload Will and the level,
 and reset game-core.
+
+## Game UI
+
+Menus and the HUD are written as data, not drawing code
+([ADR-001](adr/ADR-001-game-ui-as-declarative-data.md)). The
+[game-ui](../extensions/game-ui/README.md) crate reads a screen document — a
+tree of layout containers and widgets with a theme — fills in the values the
+game sets by name, lays it out with flexbox, and draws it in screen space as
+rectangles and glyph sprites from its own font atlases. It turns keyboard,
+mouse, and gamepad input into the action names the document declares, and
+publishes each screen's text layout on `game-ui/frame` whenever it changes,
+so tests and tools can read what is on screen. The crate holds nothing
+specific to Artificial Will and is meant to move into bones; screen-space
+sprites, which it needs, are a patch on bones' `feature/game-ui` branch.
 
 ## Fidelity to v1
 
