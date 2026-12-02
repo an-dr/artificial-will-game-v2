@@ -1,19 +1,17 @@
-//! Will's HUD: a `bones-module-game-ui` document bound to the player's stats.
+//! Will's HUD: a game-ui screen bound to the player's stats.
 
 use game_messages::PlayerStats;
-use bones_module_game_ui::{parse_document, Document, Ui};
 
 use crate::combat_state::EXPERIENCE_PER_LEVEL;
 
-const HUD: &str = include_str!("../screens/hud.json");
+/// The screen name Will shows the HUD under.
+pub const SCREEN: &str = "hud";
 
 /// The HUD document.
-pub fn document() -> Document {
-    parse_document(HUD).expect("screens/hud.json is a valid document")
-}
+pub const DOCUMENT: &str = include_str!("../screens/hud.json");
 
-/// Sets every value the HUD binds to.
-pub fn set_stats(ui: &mut Ui, stats: PlayerStats) {
+/// Every value the HUD binds to, by binding name.
+pub fn values(stats: PlayerStats) -> [(&'static str, f32); 6] {
     let level_floor = stats
         .level
         .saturating_sub(1)
@@ -22,12 +20,14 @@ pub fn set_stats(ui: &mut Ui, stats: PlayerStats) {
         .experience
         .saturating_sub(level_floor)
         .min(EXPERIENCE_PER_LEVEL);
-    ui.set("player.lives", stats.lives);
-    ui.set("player.level", stats.level);
-    ui.set("player.xp", stats.experience);
-    ui.set("player.xp_in_level", experience_in_level);
-    ui.set("player.xp_per_level", EXPERIENCE_PER_LEVEL);
-    ui.set("player.coins", stats.coins);
+    [
+        ("player.lives", stats.lives as f32),
+        ("player.level", stats.level as f32),
+        ("player.xp", stats.experience as f32),
+        ("player.xp_in_level", experience_in_level as f32),
+        ("player.xp_per_level", EXPERIENCE_PER_LEVEL as f32),
+        ("player.coins", stats.coins as f32),
+    ]
 }
 
 #[cfg(test)]

@@ -3,28 +3,35 @@ use std::cell::RefCell;
 
 use bones_messages::extension_control::{Load, Unload};
 use bones_messages::game_core::{EntityOp, EntityOpMessage};
+use bones_messages::game_ui::{Action, Hide, Set, Show, Value};
 use bones_messages::gfx::SetDisplay;
 use bones_messages::input::KeyDown;
 use bones_messages::persistence::{Save, ENDPOINT as PERSISTENCE};
 use bones_messages::{DecodeMessage, EncodeMessage, Message};
 use game_messages::{PauseChanged, PlayerDefeated, SessionReset};
-use bones_module_game_ui::bones::{Screen as UiScreen, SpriteIds};
-use bones_module_game_ui::Ui;
 
 use crate::display_preferences::DisplayPreferences;
 use crate::level::Level;
 use crate::menu_state::MenuState;
 use crate::resolution_options::normalize_resolutions;
 use crate::screen::Screen;
-use crate::screens::{document, resolution_records, MenuAction};
+use crate::screens::{document, resolution_records, MenuAction, SCREEN, THEME, THEME_SCREEN};
 use crate::session_request::SessionRequest;
 use bones_messages::guest::bindings::bones::extension::host_api::{
     list_display_modes, log, native_display_mode, request_exit, send, subscribe, DisplayMode,
     Level as LogLevel,
 };
 
-/// The menu's glyph atlases; clear of game-core's and Will's sprite ids.
-const MENU_SPRITES: SpriteIds = SpriteIds { first: 0x6d65_0000 };
+/// The menu's name on the bus, which game-ui names as the owner of its screens.
+const OWNER: &str = "menu";
+
+/// The values the menu screens bind, as last sent to game-ui.
+#[derive(Debug, Clone, PartialEq)]
+struct Bound {
+    backdrop: bool,
+    fullscreen: &'static str,
+    resolutions: String,
+}
 
 // `State` stays here because it is only the component adapter's thread-local
 // storage and has no identity outside this file.
@@ -32,9 +39,10 @@ struct State {
     menu: MenuState,
     preferences: DisplayPreferences,
     resolutions: Vec<(u32, u32)>,
-    ui: UiScreen,
-    /// The screen whose document `ui` shows.
+    /// The screen game-ui shows for the menu; `None` while nothing is shown.
     shown: Option<Screen>,
+    /// The values last sent; `None` before the first screen.
+    bound: Option<Bound>,
 }
 
 impl Default for State {
@@ -44,8 +52,8 @@ impl Default for State {
             menu: MenuState::default(),
             preferences,
             resolutions: vec![(preferences.width, preferences.height)],
-            ui: UiScreen::new(Ui::new(bones_module_game_ui::Document::default()), MENU_SPRITES),
             shown: None,
+            bound: None,
         }
     }
 }
@@ -129,7 +137,8 @@ fn query_resolutions() -> Vec<(u32, u32)> {
 }
 
 pub fn init() {
-    UiScreen::subscribe();
+    bus::subscribe::<Action>();
+    bus::subscribe::<KeyDown>();
     bus::subscribe::<PlayerDefeated>();
     subscribe("core/tick");
 
@@ -147,6 +156,10 @@ pub fn init() {
         };
     });
     apply_display(preferences);
+    publish_message(Show {
+        screen: THEME_SCREEN,
+        document: THEME,
+    });
     log(LogLevel::Info, "menu: game-native startup screen ready");
 }
 
@@ -157,38 +170,56 @@ pub fn shutdown() {
     }
 }
 
-/// Shows the current screen's document and the values it binds to.
+/// Brings game-ui in line with the menu: the current screen's document,
+/// and the values it binds when they changed. Nothing is shown during gameplay.
 fn sync_screen(state: &mut State) {
     let screen = state.menu.screen();
-    if state.shown != Some(screen) {
-        if let Some(doc) = document(screen) {
-            state.ui.ui_mut().set_document(doc);
+    let Some(doc) = document(screen) else {
+        if state.shown.take().is_some() {
+            publish_message(Hide { screen: SCREEN });
         }
+        return;
+    };
+    let bound = Bound {
+        backdrop: state.menu.active_level().is_none(),
+        fullscreen: if state.preferences.fullscreen {
+            "On"
+        } else {
+            "Off"
+        },
+        resolutions: resolution_records(state.preferences, &state.resolutions),
+    };
+    let before = state.bound.replace(bound.clone());
+    let changed =
+        |same: fn(&Bound, &Bound) -> bool| !before.as_ref().is_some_and(|b| same(b, &bound));
+    if changed(|a, b| a.backdrop == b.backdrop) {
+        set_value("menu.backdrop", Value::Bool(bound.backdrop));
+    }
+    if changed(|a, b| a.fullscreen == b.fullscreen) {
+        set_value("settings.fullscreen", Value::Text(bound.fullscreen));
+    }
+    if changed(|a, b| a.resolutions == b.resolutions) {
+        set_value("settings.resolutions", Value::List(&bound.resolutions));
+    }
+    if state.shown != Some(screen) {
+        publish_message(Show {
+            screen: SCREEN,
+            document: doc,
+        });
         state.shown = Some(screen);
     }
-    let backdrop = state.menu.active_level().is_none();
-    let fullscreen = if state.preferences.fullscreen {
-        "On"
-    } else {
-        "Off"
-    };
-    let resolutions = resolution_records(state.preferences, &state.resolutions);
-    let ui = state.ui.ui_mut();
-    ui.set("menu.backdrop", backdrop);
-    ui.set("settings.fullscreen", fullscreen);
-    ui.set_list("settings.resolutions", resolutions);
+}
+
+fn set_value(name: &str, value: Value) {
+    publish_message(Set {
+        screen: SCREEN,
+        name,
+        value,
+    });
 }
 
 pub fn publish_ui() {
-    STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        sync_screen(&mut state);
-        if state.menu.screen() == Screen::Gameplay {
-            UiScreen::clear();
-        } else {
-            state.ui.publish();
-        }
-    });
+    STATE.with(|state| sync_screen(&mut state.borrow_mut()));
 }
 
 fn activate(action: MenuAction) {
@@ -252,26 +283,13 @@ fn pause_from_gameplay() {
     });
 }
 
-/// Feeds input to the shown screen and returns the actions it sent.
-fn route_input(topic: &str, sender: &str, payload: &[u8]) -> Vec<String> {
-    STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        if state.ui.track_sizes(topic, sender, payload) {
-            return Vec::new();
-        }
-        if state.menu.screen() == Screen::Gameplay {
-            let escape = topic == KeyDown::TOPIC
-                && KeyDown::decode(payload).is_ok_and(|key| key.key == "Escape");
-            if escape {
-                drop(state);
-                pause_from_gameplay();
-            }
-            return Vec::new();
-        }
-        sync_screen(&mut state);
-        state.ui.handle(topic, sender, payload);
-        state.ui.take_actions()
-    })
+/// The menu action a game-ui action names, when it is from one of the menu's own screens.
+fn menu_action(sender: &str, payload: &[u8]) -> Option<Result<MenuAction, String>> {
+    let action = Action::decode(payload).ok()?;
+    if sender != "game-ui" || action.owner != OWNER || action.screen != SCREEN {
+        return None;
+    }
+    Some(MenuAction::parse(action.action).ok_or_else(|| action.action.to_owned()))
 }
 
 fn accept_defeat(menu: &mut MenuState, sender: &str, payload: &[u8]) -> bool {
@@ -290,11 +308,19 @@ pub fn handle_message(topic: &str, sender: &str, payload: &[u8]) {
         }
         return;
     }
-    for action in route_input(topic, sender, payload) {
-        match MenuAction::parse(&action) {
-            Some(action) => activate(action),
-            None => log(LogLevel::Warn, &format!("menu: unknown action `{action}`")),
+    match topic {
+        Action::TOPIC => match menu_action(sender, payload) {
+            Some(Ok(action)) => activate(action),
+            Some(Err(unknown)) => log(LogLevel::Warn, &format!("menu: unknown action `{unknown}`")),
+            None => {}
+        },
+        KeyDown::TOPIC => {
+            let in_gameplay = STATE.with(|state| state.borrow().menu.screen() == Screen::Gameplay);
+            if in_gameplay && KeyDown::decode(payload).is_ok_and(|key| key.key == "Escape") {
+                pause_from_gameplay();
+            }
         }
+        _ => {}
     }
 }
 
@@ -312,5 +338,34 @@ mod tests {
         assert!(accept_defeat(&mut menu, "will", &PlayerDefeated.encode()));
         assert_eq!(menu.screen(), Screen::GameOver);
         assert_eq!(menu.active_level(), Some(Level::One));
+    }
+
+    #[test]
+    fn only_game_ui_actions_for_the_menu_screen_are_taken() {
+        let action = |owner, screen, action| {
+            Action {
+                owner,
+                screen,
+                action,
+            }
+            .encode()
+        };
+        assert_eq!(
+            menu_action("game-ui", &action(OWNER, SCREEN, "start")),
+            Some(Ok(MenuAction::Start))
+        );
+        assert_eq!(
+            menu_action("game-ui", &action(OWNER, SCREEN, "dance")),
+            Some(Err("dance".to_owned()))
+        );
+        assert_eq!(
+            menu_action("game-ui", &action("will", SCREEN, "start")),
+            None
+        );
+        assert_eq!(
+            menu_action("game-ui", &action(OWNER, "theme", "start")),
+            None
+        );
+        assert_eq!(menu_action("rogue", &action(OWNER, SCREEN, "start")), None);
     }
 }

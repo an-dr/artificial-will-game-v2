@@ -12,4 +12,8 @@ crate-type = ["cdylib"]
 [dependencies]
 bones-messages = { path = "../../vendor/bones/crates/bones-messages", features = ["guest"] }
 game-messages = { path = "../game-messages" }
-bones-module-game-ui = { path = "../bones-module-game-ui", features = ["bones"] }
+
+[dev-dependencies]
+# Tests check the screen documents headless with the module's own screen engine.
+bones-module-game-ui = { path = "../../vendor/bones/crates/bones-kernel/bones-module-game-ui" }
+serde_json = "1.0"

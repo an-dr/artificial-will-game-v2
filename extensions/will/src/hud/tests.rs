@@ -1,8 +1,12 @@
+use bones_module_game_ui::Ui;
+
 use super::*;
 
 fn dump(stats: PlayerStats) -> String {
-    let mut ui = Ui::new(document());
-    set_stats(&mut ui, stats);
+    let mut ui = Ui::from_json(DOCUMENT).expect("screens/hud.json is a valid document");
+    for (name, value) in values(stats) {
+        ui.set(name, value);
+    }
     assert!(ui.diagnostics().is_empty(), "{:?}", ui.diagnostics());
     ui.layout_dump(800, 600)
 }

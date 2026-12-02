@@ -1,8 +1,10 @@
 use std::sync::{Arc, Mutex};
 
 use bones_kernel::bus::Envelope;
+use bones_kernel::game_ui::GameUi;
 use bones_kernel::messages::game_core::{Collision, EntityOp, EntityOpMessage};
-use bones_kernel::messages::gfx::{ClearDrawBatch, DrawRect, DrawSprite};
+use bones_kernel::messages::game_ui::{Frame as GameUiFrame, Hide as GameUiHide};
+use bones_kernel::messages::gfx::{DrawRect, DrawSprite};
 use bones_kernel::messages::input::KeyDown;
 use bones_kernel::messages::renderer::LogicalCanvas;
 use bones_kernel::messages::{DecodeMessage, EncodeMessage, Message};
@@ -37,7 +39,9 @@ fn press(built: &mut bones_kernel::BuiltKernel, key: &'static str) {
         correlation: None,
         payload: KeyDown { key }.encode(),
     });
-    built.step(1.0 / 60.0);
+    // A menu key takes three hops: game-ui routes it, the menu acts on the
+    // action, and game-ui shows the screen that follows.
+    pump(built, 4);
 }
 
 fn publish_message<M: Message + EncodeMessage>(
@@ -63,17 +67,37 @@ fn pump(built: &mut bones_kernel::BuiltKernel, frames: usize) {
     }
 }
 
-/// `bones-module-game-ui` screens publish their text layout here whenever it changes
-/// (`bones_module_game_ui::bones::FRAME_TOPIC`); text itself is drawn as glyph sprites.
-const UI_FRAME: &str = "bones-module-game-ui/frame";
+/// The game-ui module publishes every shown screen's text layout here
+/// whenever it changes, each after a `screen <owner>/<name>` line.
+const UI_FRAME: &str = GameUiFrame::TOPIC;
 
-/// The latest screen text `sender` published, if any.
-fn last_frame(events: &[Envelope], sender: &str) -> Option<String> {
-    events
+/// The screens `owner` showed, as the latest game-ui frame lists them.
+fn last_frame(events: &[Envelope], owner: &str) -> Option<String> {
+    let event = events
         .iter()
         .rev()
-        .find(|event| event.sender == sender && event.topic == UI_FRAME)
-        .map(|event| String::from_utf8_lossy(&event.payload).into_owned())
+        .find(|event| event.sender == "game-ui" && event.topic == UI_FRAME)?;
+    let text = GameUiFrame::decode(&event.payload).ok()?.text.to_owned();
+    let header = format!("screen {owner}/");
+    let mut mine = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        if line.starts_with("screen ") {
+            inside = line.starts_with(&header);
+        }
+        if inside {
+            mine.push_str(line);
+            mine.push('\n');
+        }
+    }
+    Some(mine)
+}
+
+/// Whether `frame` holds a node that covers the whole `width`×`height` canvas.
+fn covers_canvas(frame: &str, width: u32, height: u32) -> bool {
+    frame
+        .lines()
+        .any(|line| line.ends_with(&format!("@0,0 {width}x{height}")))
 }
 
 fn assert_screen_title(
@@ -81,11 +105,11 @@ fn assert_screen_title(
     captured: &Arc<Mutex<Vec<Envelope>>>,
     expected: &str,
 ) {
-    built.step(1.0 / 60.0);
-    built.step(1.0 / 60.0);
+    // A screen change reaches the frame three hops later: menu, game-ui, the spy.
+    pump(built, 4);
     let frame = last_frame(&captured.lock().unwrap(), "menu").unwrap_or_default();
     assert!(
-        frame.contains(&format!("label {expected:?}")),
+        frame.contains("screen menu/menu") && frame.contains(&format!("label {expected:?}")),
         "expected menu title {expected:?} in
 {frame}"
     );
@@ -101,6 +125,7 @@ fn menu_controls_level_load_unload_and_switch_lifecycle() {
         .extension_controller("menu")
         .saves_dir(saves.0.clone())
         .module(bones_kernel::game_core::GameCore::new())
+        .module(GameUi::new())
         .build()
         .unwrap();
     announce_logical_canvas(&mut built, 800, 600);
@@ -110,24 +135,13 @@ fn menu_controls_level_load_unload_and_switch_lifecycle() {
     let graphics_spy = built
         .runner
         .bus()
-        .register("bones-module-game-ui-test", move |event: &Envelope| {
+        .register("game-ui-test", move |event: &Envelope| {
             graphics_sink.lock().unwrap().push(event.clone());
         });
     graphics_spy.subscribe("gfx/*");
     graphics_spy.subscribe(UI_FRAME);
     built.step(1.0 / 60.0);
     built.step(1.0 / 60.0);
-    let graphics = captured_graphics.lock().unwrap();
-    assert!(graphics.iter().any(|event| {
-        event.topic == DrawRect::TOPIC
-            && DrawRect::decode(&event.payload).is_ok_and(|rectangle| rectangle.screen_space)
-    }));
-    assert!(graphics.iter().any(|event| {
-        event.sender == "menu"
-            && event.topic == DrawSprite::TOPIC
-            && DrawSprite::decode(&event.payload).is_ok_and(|glyph| glyph.screen_space)
-    }));
-    drop(graphics);
     assert_screen_title(&mut built, &captured_graphics, "ARTIFICIAL WILL");
 
     assert!(built.registry.call("test", "menu", &[]).is_ok());
@@ -205,6 +219,7 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
         .extension_controller("menu")
         .saves_dir(saves.0.clone())
         .module(bones_kernel::game_core::GameCore::new())
+        .module(GameUi::new())
         .build()
         .unwrap();
     announce_logical_canvas(&mut built, 960, 540);
@@ -217,7 +232,7 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
         .register("combat-flow-test", move |event: &Envelope| {
             sink.lock().unwrap().push(event.clone());
         });
-    for topic in ["game/*", "game-core/*", "gfx/*", UI_FRAME] {
+    for topic in ["game/*", "game-core/*", "gfx/*", "game-ui/*"] {
         spy.subscribe(topic);
     }
 
@@ -227,8 +242,8 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
     pump(&mut built, 10);
     assert!(captured.lock().unwrap().iter().any(|event| {
         event.sender == "menu"
-            && event.topic == ClearDrawBatch::TOPIC
-            && ClearDrawBatch::decode(&event.payload).is_ok()
+            && event.topic == GameUiHide::TOPIC
+            && GameUiHide::decode(&event.payload).is_ok_and(|hide| hide.screen == "menu")
     }));
     captured.lock().unwrap().clear();
 
@@ -327,11 +342,11 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
                 )
             })
     }));
-    assert!(!captured.lock().unwrap().iter().any(|event| {
-        event.sender == "will"
-            && event.topic == DrawRect::TOPIC
-            && DrawRect::decode(&event.payload).is_ok_and(|rectangle| !rectangle.screen_space)
-    }));
+    assert!(!captured
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|event| { event.sender == "will" && event.topic == DrawRect::TOPIC }));
     captured.lock().unwrap().clear();
 
     attack_slime(&mut built, 201);
@@ -400,11 +415,9 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
                     )
                 })
         }));
-        assert!(!events.iter().any(|event| {
-            event.sender == "will"
-                && event.topic == DrawRect::TOPIC
-                && DrawRect::decode(&event.payload).is_ok_and(|rectangle| !rectangle.screen_space)
-        }));
+        assert!(!events
+            .iter()
+            .any(|event| { event.sender == "will" && event.topic == DrawRect::TOPIC }));
         assert!(events.iter().any(|event| {
             event.sender == "will"
                 && event.topic == EntityOpMessage::TOPIC
@@ -486,8 +499,12 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
         let title = game_over
             .lines()
             .find(|line| line.contains("label \"GAME OVER\""))
-            .unwrap_or_else(|| panic!("no GAME OVER title in
-{game_over}"));
+            .unwrap_or_else(|| {
+                panic!(
+                    "no GAME OVER title in
+{game_over}"
+                )
+            });
         assert!(title.contains("@0,"), "title spans the canvas: {title}");
         assert!(title.contains(" 960x"), "title spans the canvas: {title}");
         assert!(events.iter().any(|event| {
@@ -499,15 +516,7 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
             game_over.contains("button \"PRESS ENTER TO MAIN MENU\" [action=main-menu] focused"),
             "{game_over}"
         );
-        assert!(events.iter().any(|event| {
-            event.sender == "menu"
-                && event.topic == DrawRect::TOPIC
-                && DrawRect::decode(&event.payload).is_ok_and(|rectangle| {
-                    rectangle.screen_space
-                        && (rectangle.x, rectangle.y, rectangle.w, rectangle.h) == (0, 0, 960, 540)
-                        && rectangle.color == (0, 0, 0, 255)
-                })
-        }));
+        assert!(covers_canvas(&game_over, 960, 540), "{game_over}");
     }
     assert!(built.registry.call("test", "will", &[]).is_ok());
     assert!(built.registry.call("test", "level_two", &[]).is_ok());
@@ -519,15 +528,7 @@ fn combat_rewards_hud_and_game_over_flow_across_extensions() {
     assert!(built.registry.call("test", "level_two", &[]).is_err());
     let start = last_frame(&captured.lock().unwrap(), "menu").unwrap_or_default();
     assert!(start.contains("label \"ARTIFICIAL WILL\""), "{start}");
-    assert!(captured.lock().unwrap().iter().any(|event| {
-        event.sender == "menu"
-            && event.topic == DrawRect::TOPIC
-            && DrawRect::decode(&event.payload).is_ok_and(|rectangle| {
-                rectangle.screen_space
-                    && (rectangle.x, rectangle.y, rectangle.w, rectangle.h) == (0, 0, 960, 540)
-                    && rectangle.color.3 == 255
-            })
-    }));
+    assert!(covers_canvas(&start, 960, 540), "{start}");
 }
 
 #[test]
@@ -540,6 +541,7 @@ fn slime_contact_is_harmless_and_a_timed_attack_deals_damage() {
         .extension_controller("menu")
         .saves_dir(saves.0.clone())
         .module(bones_kernel::game_core::GameCore::new())
+        .module(GameUi::new())
         .build()
         .unwrap();
     announce_logical_canvas(&mut built, 800, 600);
@@ -618,6 +620,7 @@ fn white_harbour_loads_its_map_props_and_cast_without_enemies() {
         .extension_controller("menu")
         .saves_dir(saves.0.clone())
         .module(bones_kernel::game_core::GameCore::new())
+        .module(GameUi::new())
         .build()
         .unwrap();
     announce_logical_canvas(&mut built, 960, 540);

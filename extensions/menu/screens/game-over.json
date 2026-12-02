@@ -1,4 +1,5 @@
 {
+  "extends": "theme",
   "layer": 250,
   "theme": {
     "colors": { "title": "#ff2a34", "prompt": "#cdd2d8" },

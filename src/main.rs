@@ -22,6 +22,8 @@ fn run() -> Result<(), String> {
         .required_extension("menu")
         .extension_controller("menu")
         .module(bones_kernel::game_core::GameCore::new())
+        // Menus and the HUD: screens the extensions show over game-ui/*.
+        .module(bones_kernel::game_ui::GameUi::new())
         // BONES_OFFSCREEN renders into memory (headless screenshots);
         // BONES_DEVTOOLS_PORT opens the devtools channel for inspection.
         .offscreen_from_env("BONES_OFFSCREEN")

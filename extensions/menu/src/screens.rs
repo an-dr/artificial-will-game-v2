@@ -1,16 +1,22 @@
-//! The menu's screens as `bones-module-game-ui` documents, and the actions they send.
+//! The menu's screens as game-ui documents, and the actions they send.
 //!
-//! Each screen lives in `screens/<name>.json` and inherits the shared
-//! `screens/theme.json`. The documents name actions as strings; this module
-//! is the one place those strings are given meaning.
-
-use bones_module_game_ui::{parse_document, record, Document, Record};
+//! Each screen lives in `screens/<name>.json` and extends the shared
+//! `screens/theme.json`, which the menu shows first under the name
+//! `theme`. The documents name actions as strings; this module is the one
+//! place those strings are given meaning.
 
 use crate::display_preferences::DisplayPreferences;
 use crate::level::Level;
 use crate::screen::Screen;
 
-const THEME: &str = include_str!("../screens/theme.json");
+/// The shared theme, shown under [`THEME_SCREEN`] for the screens to extend.
+pub const THEME: &str = include_str!("../screens/theme.json");
+
+/// The name the theme is shown under; the screens' `extends` names it.
+pub const THEME_SCREEN: &str = "theme";
+
+/// The name every menu screen is shown under: one screen at a time.
+pub const SCREEN: &str = "menu";
 const START: &str = include_str!("../screens/start.json");
 const LEVEL_SELECTION: &str = include_str!("../screens/level-selection.json");
 const PAUSE: &str = include_str!("../screens/pause.json");
@@ -52,35 +58,30 @@ impl MenuAction {
     }
 }
 
-/// The document a screen shows, with the shared theme; `None` during gameplay.
-pub fn document(screen: Screen) -> Option<Document> {
-    let json = match screen {
+/// The document a screen shows; `None` during gameplay.
+pub fn document(screen: Screen) -> Option<&'static str> {
+    Some(match screen {
         Screen::Start => START,
         Screen::LevelSelection => LEVEL_SELECTION,
         Screen::Pause => PAUSE,
         Screen::Settings => SETTINGS,
         Screen::GameOver => GAME_OVER,
         Screen::Gameplay => return None,
-    };
-    let theme = parse_document(THEME).expect("screens/theme.json is a valid document");
-    let mut doc = parse_document(json).expect("menu screen documents are valid");
-    doc.inherit(&theme);
-    Some(doc)
+    })
 }
 
-/// The settings screen's resolution list: one record per mode, the current one marked.
-pub fn resolution_records(
-    preferences: DisplayPreferences,
-    resolutions: &[(u32, u32)],
-) -> Vec<Record> {
-    resolutions
+/// The settings screen's resolution list as JSON records, one per mode,
+/// the current one marked.
+pub fn resolution_records(preferences: DisplayPreferences, resolutions: &[(u32, u32)]) -> String {
+    let records: Vec<String> = resolutions
         .iter()
         .map(|&(width, height)| {
             let current = (width, height) == (preferences.width, preferences.height);
             let marker = if current { "  <" } else { "" };
-            record([("label", format!("{width} x {height}{marker}").into())])
+            format!(r#"{{"label":"{width} x {height}{marker}"}}"#)
         })
-        .collect()
+        .collect();
+    format!("[{}]", records.join(","))
 }
 
 #[cfg(test)]
