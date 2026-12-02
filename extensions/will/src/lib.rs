@@ -21,8 +21,8 @@ use damage_reaction::DamageReaction;
 use game_messages::{
     PauseChanged, PlayerDamaged, PlayerDefeated, RewardGranted, SessionReset, WILL_ENTITY_ID,
 };
-use game_ui::bones::{Screen, SpriteIds};
-use game_ui::Ui;
+use bones_module_game_ui::bones::{Screen, SpriteIds};
+use bones_module_game_ui::Ui;
 use held_keys::HeldKeys;
 use player_state::PlayerState;
 

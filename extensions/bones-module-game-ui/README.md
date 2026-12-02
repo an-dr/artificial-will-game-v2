@@ -1,4 +1,4 @@
-# game-ui
+# bones-module-game-ui
 
 Declarative game UI for bones: menus, HUDs, and dialogs described as data, laid out with flexbox, drawn in screen space through `gfx/*`, and driven by keyboard, mouse, or gamepad.
 
@@ -9,7 +9,7 @@ This crate is built inside Artificial Will and shaped to move into bones. Nothin
 ## Quick start
 
 ```rust
-use game_ui::{Ui, Input, Key};
+use bones_module_game_ui::{Ui, Input, Key};
 
 const PAUSE: &str = r##"{
   "root": {
@@ -48,7 +48,7 @@ In a bones extension, the [adapter](#bones-adapter) feeds `input/*` in and publi
 - `layer` is the `gfx` layer everything is drawn on (default `200`). Nodes are painted in tree order within it, so a child always draws over its parent.
 - `back` names the action that Back (`Escape`, gamepad B) sends from anywhere on the screen.
 
-The JSON Schema for documents is `game_ui::schema_json()`. Write it to a file and point an editor or validator at it.
+The JSON Schema for documents is `bones_module_game_ui::schema_json()`. Write it to a file and point an editor or validator at it.
 
 ## Nodes
 
@@ -119,7 +119,7 @@ ui.set("player.lives", 3);
 ui.set("player.xp", 40.0);
 ui.set("menu.can_resume", false);
 ui.set_list("settings.resolutions", vec![
-    game_ui::record([("label", "1280 x 720".into()), ("current", true.into())]),
+    bones_module_game_ui::record([("label", "1280 x 720".into()), ("current", true.into())]),
 ]);
 ```
 
@@ -167,10 +167,10 @@ assert!(dump.contains(r#"button "Resume" [action=resume] focused"#));
 
 ## Bones adapter
 
-With the `bones` feature, `game_ui::bones::Screen` wraps a `Ui` for a bones extension:
+With the `bones` feature, `bones_module_game_ui::bones::Screen` wraps a `Ui` for a bones extension:
 
 ```rust
-use game_ui::bones::{Screen, SpriteIds};
+use bones_module_game_ui::bones::{Screen, SpriteIds};
 
 // in init:
 Screen::subscribe();                        // input/*, renderer/logical-canvas, renderer/display-changed
@@ -184,7 +184,7 @@ screen.publish();                           // new glyph atlases, then gfx/clear
 
 - Draws go out as screen-space `gfx/draw-rect` and `gfx/draw-sprite` on the document's layer.
 - Atlas sprites use ids from `SpriteIds::first` upward. Pick a range that the game's own sprites, and other screens, don't use.
-- Each publish also sends the screen's `layout_dump` text on `game-ui/frame` (`game_ui::bones::FRAME_TOPIC`) when it changed, so tests, devtools, and agents can read what is on screen.
+- Each publish also sends the screen's `layout_dump` text on `game-ui/frame` (`bones_module_game_ui::bones::FRAME_TOPIC`) when it changed, so tests, devtools, and agents can read what is on screen.
 - `screen.track_sizes(...)` alone keeps canvas and window sizes current for a screen that takes no input, such as a HUD.
 - Keys: arrows and WASD move, Enter and Space confirm, Escape is Back. Gamepad: D-pad and left stick move, A confirms, B is Back.
 

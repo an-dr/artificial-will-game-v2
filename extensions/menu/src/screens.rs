@@ -1,10 +1,10 @@
-//! The menu's screens as `game-ui` documents, and the actions they send.
+//! The menu's screens as `bones-module-game-ui` documents, and the actions they send.
 //!
 //! Each screen lives in `screens/<name>.json` and inherits the shared
 //! `screens/theme.json`. The documents name actions as strings; this module
 //! is the one place those strings are given meaning.
 
-use game_ui::{parse_document, record, Document, Record};
+use bones_module_game_ui::{parse_document, record, Document, Record};
 
 use crate::display_preferences::DisplayPreferences;
 use crate::level::Level;

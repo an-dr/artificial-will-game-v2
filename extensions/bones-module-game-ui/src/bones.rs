@@ -26,7 +26,7 @@ pub struct SpriteIds {
 
 /// Topic carrying a screen's `layout_dump` as UTF-8 text whenever it changes,
 /// so tests, devtools, and agents can read what is on screen.
-pub const FRAME_TOPIC: &str = "game-ui/frame";
+pub const FRAME_TOPIC: &str = "bones-module-game-ui/frame";
 
 /// A stick past this deflection counts as a direction press.
 const STICK_THRESHOLD: f32 = 0.5;

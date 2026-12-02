@@ -1,4 +1,4 @@
-use game_ui::Ui;
+use bones_module_game_ui::Ui;
 
 use super::*;
 

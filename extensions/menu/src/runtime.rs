@@ -8,8 +8,8 @@ use bones_messages::input::KeyDown;
 use bones_messages::persistence::{Save, ENDPOINT as PERSISTENCE};
 use bones_messages::{DecodeMessage, EncodeMessage, Message};
 use game_messages::{PauseChanged, PlayerDefeated, SessionReset};
-use game_ui::bones::{Screen as UiScreen, SpriteIds};
-use game_ui::Ui;
+use bones_module_game_ui::bones::{Screen as UiScreen, SpriteIds};
+use bones_module_game_ui::Ui;
 
 use crate::display_preferences::DisplayPreferences;
 use crate::level::Level;
@@ -44,7 +44,7 @@ impl Default for State {
             menu: MenuState::default(),
             preferences,
             resolutions: vec![(preferences.width, preferences.height)],
-            ui: UiScreen::new(Ui::new(game_ui::Document::default()), MENU_SPRITES),
+            ui: UiScreen::new(Ui::new(bones_module_game_ui::Document::default()), MENU_SPRITES),
             shown: None,
         }
     }
