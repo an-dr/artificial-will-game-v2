@@ -1,0 +1,6 @@
+# The Rust version for the game and its extensions; keep it equal to
+# vendor/bones/rust-toolchain.toml so the game and bones build with one compiler.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-wasip2"]

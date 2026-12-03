@@ -15,12 +15,15 @@ This is a from-scratch reimplementation of [artificial-will-game](https://github
 ```sh
 git clone --recurse-submodules https://github.com/an-dr/artificial-will-game-v2
 cd artificial-will-game-v2
-rustup target add wasm32-wasip2
 ```
+
+[rust-toolchain.toml](rust-toolchain.toml) pins the Rust version, with the `wasm32-wasip2` target; rustup installs it on the first `cargo` command.
 
 If the repository is already cloned, fetch the submodules with `git submodule update --init --recursive`.
 
 Bones builds SDL3 from source, so it also needs a C toolchain and CMake; see [the bones README](vendor/bones/README.md). If CMake cannot find a generator, use the platform's compiler environment and set `CMAKE_GENERATOR=Ninja`, or point it at another installed generator.
+
+On a machine with little memory, the linker can run out of it while building bones (`LNK1102` on Windows). Limit parallel jobs with `CARGO_BUILD_JOBS=2`.
 
 ## Quickstart
 
