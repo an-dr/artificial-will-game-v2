@@ -8,7 +8,7 @@ A 2D top-down game about Will, a TV-head robot, fighting his way through grass f
 
 ## Why
 
-This is a from-scratch reimplementation of [artificial-will-game](https://github.com/an-dr/artificial-will-game). The original runs on a hand-rolled C++/SDL2/EnTT engine; v2 runs on [bones](https://github.com/an-dr/bones), a native engine core that loads all game behavior as WASM extensions.
+This is a from-scratch reimplementation of [artificial-will-game](https://github.com/an-dr/artificial-will-game). The original runs on a hand-rolled C++/SDL2/EnTT engine; v2 runs on [bones](https://github.com/an-dr/bones): one native executable composed of bones modules, with areas written as data and scripted in Luau where the data is not enough.
 
 ## Installation
 
@@ -17,7 +17,7 @@ git clone --recurse-submodules https://github.com/an-dr/artificial-will-game-v2
 cd artificial-will-game-v2
 ```
 
-[rust-toolchain.toml](rust-toolchain.toml) pins the Rust version, with the `wasm32-wasip2` target; rustup installs it on the first `cargo` command.
+[rust-toolchain.toml](rust-toolchain.toml) pins the Rust version; rustup installs it on the first `cargo` command.
 
 If the repository is already cloned, fetch the submodules with `git submodule update --init --recursive`.
 
@@ -31,23 +31,24 @@ On a machine with little memory, the linker can run out of it while building bon
 cargo run --release
 ```
 
-One command builds the game and, through [build.rs](build.rs), every extension in `extensions/`. Pick **Start** in the menu to play.
+Pick **Start** in the menu, then an area, to play.
 
 ## Controls
 
 - Mouse or arrow keys/WASD navigate menus; Enter or Space activates the selected item.
 - WASD or arrow keys move Will at 160 pixels per second on each axis.
 - Space swings once in the facing direction and hits only the nearest box or slime in that lane.
+- E talks to the resident Will faces, or uses the spawn pad.
 - Escape pauses play; press it again to resume.
 
 ## Features
 
 - Will has idle, walk, attack, and hurt animations for each of four directions, all from one sprite sheet. He keeps moving during an attack, but his facing stays fixed until its four frames finish.
 - Three lives per session, a short invulnerability window after damage, and a HUD with lives, level, total XP, level progress, and coins.
-- Level One keeps the original grass map with pushable boxes; each box breaks in one hit and drops a fixed coin reward.
-- Level Two is an overgrown ruin with broken-stone ground, rock obstacles, and six slimes. Slimes chase Will inside their awareness radius, stop short of contact, and deal damage only when their visible attack reaches its strike frame. The wind-up can be escaped or interrupted; touching a slime alone is harmless.
-- Slimes take two hits and give one XP each; every three XP raises Will's level. Progression resets when the level session restarts or changes.
-- White Harbour is a coastal level with no enemies: sand, a promenade plaza, sea, white houses, a lighthouse, a pier, and an animated spawn pad. Four robot residents (Merchant, Gardener, Radio, Scrap) stand in Will's way; six translucent spirit visitors, people and animals, let him walk through them.
+- The Grass Field keeps the original grass map with pushable boxes; each box breaks in one hit and drops a fixed coin reward.
+- The Ruins are an overgrown ruin with broken-stone ground, rock obstacles, and six slimes. Slimes chase Will inside their awareness radius, stop short of contact, and deal damage only when their visible attack reaches its strike frame. The wind-up can be escaped or interrupted; touching a slime alone is harmless.
+- Slimes take two hits and give one XP each; every three XP raises Will's level. Coins and XP are saved between runs; Settings → Reset progress clears them. Lives refill with every new session.
+- White Harbour is a coastal town with no enemies: sand, a promenade plaza, sea, white houses, a lighthouse, a pier, and an animated spawn pad. Four robot residents (Merchant, Gardener, Radio, Scrap) stand in Will's way; six translucent spirit visitors, people and animals, let him walk through them. Talking to a resident opens a dialogue, the Merchant pays a first-time visitor, and the spawn pad carries Will to the Ruins.
 - Losing the last life pauses the world on a game-over screen; Enter returns to the main screen.
 
 ## Configuration
@@ -62,35 +63,35 @@ Display preferences (fullscreen, resolution) are set in the in-game Settings men
 ## Documentation
 
 - [docs/concept/](docs/concept/README.md): the game concept — pitch, world and lore, gameplay, and characters. The game grows from it; read it first.
-- [docs/architecture.md](docs/architecture.md): system boundaries, extension responsibilities, and assets and packaging.
-- [docs/design/](docs/design/): design notes, starting with the menu and level lifecycle.
+- [docs/architecture.md](docs/architecture.md): system boundaries, the native modules, areas, and assets and packaging.
+- [docs/design/session-and-areas.md](docs/design/session-and-areas.md): screens, session transitions, saved data, and the shipped layout.
+- [docs/roadmap.md](docs/roadmap.md): how the architecture moved to a native core with data-driven areas, and what is left.
 - [TECHDEBT.md](TECHDEBT.md): known compromises, such as sprite-sheet re-cutting, and the bones upgrades that remove them.
 
 ## Repository map
 
-- `src/` and `Cargo.toml`: the game binary `artificial-will`. It embeds the bones 4 kernel as one path dependency (`bones-kernel`), following `vendor/bones/examples/embedding/custom-engine`, instead of running the stock `bones` binary. Its `[workspace]` excludes `vendor/bones`, because `vendor/bones/crates/bones-messages` is a self-isolated workspace nested inside this repository.
-- `extensions/`: a separate Cargo workspace targeting `wasm32-wasip2`. It holds the `menu`, `level-one`, `level-two`, `level-three`, and `will` components plus three shared libraries: `game-messages`, `sprite-sheet` (sprite-sheet and asset-pack JSON), and `game-assets` (the embedded third-party packs). See [extensions/README.md](extensions/README.md).
-- `assets/`: our own art in `william/`, `box.png`, and `robot_game_assets/` (procedural placeholder biomes and characters, used by `level-three`), and licensed packs in `third-party/<pack>/`. Each pack sits byte-for-byte under `upstream/` with our `pack.json` beside it, which records author, source, and license and gives every asset the game uses a stable id. Add or swap third-party art by editing the manifest, not game code.
+- `src/` and `Cargo.toml`: the game binary `artificial-will`. `src/main.rs` composes the bones kernel (one path dependency, `bones-kernel`) with the game's two native modules, `session` (menus and flow) and `will` (the player). Its `[workspace]` excludes `vendor/bones`, because `vendor/bones/crates/bones-messages` is a self-isolated workspace nested inside this repository.
+- `areas/`: one folder per area, read at run time by the bones area module. `area.json` names the Tiled map, sprites, prefabs, and placed entities; `init.lua` is an optional script on the versioned area API. See [the area module README](vendor/bones/crates/bones-kernel/bones-module-game-engine/area/README.md).
+- `screens/`: the menu and HUD documents for the bones game-ui module.
+- `assets/`: our own art in `william/`, `box.png`, and `robot_game_assets/` (procedural placeholder biomes and characters), and licensed packs in `third-party/<pack>/`. Each pack sits byte-for-byte under `upstream/` with our `pack.json` beside it, which records author, source, and license and gives every asset the game uses a stable id.
 - `xtask/`: a Rust program that assembles a self-contained `dist/`.
 - `vendor/bones/`: the engine, a git submodule. Patches to it are committed inside that checkout and pushed upstream deliberately.
 
 ## Development
 
-Run the game's tests and the extensions' tests separately, because the extensions are their own workspace:
-
 ```sh
-cargo test
-cd extensions
 cargo test
 ```
 
-`cargo run` finds the extensions at `extensions/target/wasm32-wasip2/release`, relative to the executable. For a standalone folder, to hand a build to someone or to test the shipped layout, run:
+The tests include end-to-end runs of the whole composition, headless: menus, combat, the White Harbour script, and progression across sessions.
+
+`cargo run` reads `areas/` and `assets/` from the repository, so an edited area shows the next time it is entered. For a standalone folder, to hand a build to someone or to test the shipped layout, run:
 
 ```sh
 cargo xtask dist
 ```
 
-It builds the game and every extension, then writes `dist/artificial-will(.exe)` with `dist/extensions/core/` (`menu.wasm`, `will.wasm`) and `dist/extensions/levels/` (`level_one.wasm`, `level_two.wasm`, `level_three.wasm`). The executable checks that grouped extension directory first. Copy `dist/` anywhere and run it as is.
+It builds the game in release mode and writes `dist/artificial-will(.exe)` with `dist/areas/` and `dist/assets/` beside it. Copy `dist/` anywhere and run it as is. An area folder written for the same area API can be added to `dist/areas/` and appears in level selection.
 
 ## License
 
