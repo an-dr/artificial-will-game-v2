@@ -1,96 +1,201 @@
+//! End-to-end: the game as `main` composes it, without a window, driven by
+//! key presses and read through the bus and game-ui's text frames.
+
 use std::sync::{Arc, Mutex};
 
-use bones_kernel::bus::Envelope;
-use bones_kernel::game_ui::GameUi;
+use bones_kernel::bus::{Endpoint, Envelope};
+use bones_kernel::messages::area::{Interact, Loaded, Reward, Unloaded};
 use bones_kernel::messages::game_core::{Collision, EntityOp, EntityOpMessage};
 use bones_kernel::messages::game_ui::{Frame as GameUiFrame, Hide as GameUiHide};
-use bones_kernel::messages::gfx::{DrawRect, DrawSprite};
+use bones_kernel::messages::gameplay::{Attack, Damage, Defeated, Direction, Hit};
+use bones_kernel::messages::gfx::DrawSprite;
 use bones_kernel::messages::input::KeyDown;
 use bones_kernel::messages::renderer::LogicalCanvas;
 use bones_kernel::messages::{DecodeMessage, EncodeMessage, Message};
-use game_messages::{
-    AttackDirection, AttackRequested, HitConfirmed, PauseChanged, PlayerDamaged, PlayerDefeated,
-    PlayerStats, RewardGranted,
-};
 
-struct SavesDir(std::path::PathBuf);
+use crate::messages::{PauseChanged, PlayerDefeated, WILL_ENTITY_ID};
 
-impl SavesDir {
-    fn create(label: &str) -> Self {
-        let path = std::env::temp_dir().join(format!(
+/// The area module's first entity id: each area's placements count up from it.
+const FIRST_AREA_ENTITY: u32 = 100_000;
+
+struct Game {
+    built: bones_kernel::BuiltKernel,
+    events: Arc<Mutex<Vec<Envelope>>>,
+    saves: std::path::PathBuf,
+    _spy: Endpoint,
+}
+
+impl Drop for Game {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.saves);
+    }
+}
+
+impl Game {
+    /// The game with its saves in a fresh folder named after `label`.
+    fn start(label: &str, canvas: (u32, u32)) -> Self {
+        let saves = std::env::temp_dir().join(format!(
             "artificial-will-{label}-test-{}",
             std::process::id()
         ));
-        let _ = std::fs::remove_dir_all(&path);
-        Self(path)
+        let _ = std::fs::remove_dir_all(&saves);
+        Self::start_with_saves(saves, canvas)
     }
-}
 
-impl Drop for SavesDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn press(built: &mut bones_kernel::BuiltKernel, key: &'static str) {
-    built.runner.bus().publish(Envelope {
-        topic: KeyDown::TOPIC.to_owned(),
-        sender: "platform".to_owned(),
-        correlation: None,
-        payload: KeyDown { key }.encode(),
-    });
-    // A menu key takes three hops: game-ui routes it, the menu acts on the
-    // action, and game-ui shows the screen that follows.
-    pump(built, 4);
-}
-
-fn publish_message<M: Message + EncodeMessage>(
-    built: &mut bones_kernel::BuiltKernel,
-    sender: &str,
-    message: M,
-) {
-    built.runner.bus().publish(Envelope {
-        topic: M::TOPIC.to_owned(),
-        sender: sender.to_owned(),
-        correlation: None,
-        payload: message.encode(),
-    });
-}
-
-fn announce_logical_canvas(built: &mut bones_kernel::BuiltKernel, width: u32, height: u32) {
-    publish_message(built, "renderer", LogicalCanvas { width, height });
-}
-
-fn pump(built: &mut bones_kernel::BuiltKernel, frames: usize) {
-    for _ in 0..frames {
-        built.step(1.0 / 60.0);
-    }
-}
-
-/// The game-ui module publishes every shown screen's text layout here
-/// whenever it changes, each after a `screen <owner>/<name>` line.
-const UI_FRAME: &str = GameUiFrame::TOPIC;
-
-/// The screens `owner` showed, as the latest game-ui frame lists them.
-fn last_frame(events: &[Envelope], owner: &str) -> Option<String> {
-    let event = events
-        .iter()
-        .rev()
-        .find(|event| event.sender == "game-ui" && event.topic == UI_FRAME)?;
-    let text = GameUiFrame::decode(&event.payload).ok()?.text.to_owned();
-    let header = format!("screen {owner}/");
-    let mut mine = String::new();
-    let mut inside = false;
-    for line in text.lines() {
-        if line.starts_with("screen ") {
-            inside = line.starts_with(&header);
+    fn start_with_saves(saves: std::path::PathBuf, canvas: (u32, u32)) -> Self {
+        let kernel = bones_kernel::Kernel::new().saves_dir(saves.clone());
+        let built = crate::compose(kernel, &crate::paths::content())
+            .build()
+            .unwrap();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        let spy = built
+            .runner
+            .bus()
+            .register("e2e-test", move |event: &Envelope| {
+                sink.lock().unwrap().push(event.clone());
+            });
+        for topic in [
+            "game/*",
+            "game-core/*",
+            "gfx/*",
+            "game-ui/*",
+            "gameplay/*",
+            "area/*",
+        ] {
+            spy.subscribe(topic);
         }
-        if inside {
-            mine.push_str(line);
-            mine.push('\n');
+        let mut game = Self {
+            built,
+            events,
+            saves,
+            _spy: spy,
+        };
+        game.publish(
+            "renderer",
+            LogicalCanvas {
+                width: canvas.0,
+                height: canvas.1,
+            },
+        );
+        game.pump(3);
+        game
+    }
+
+    fn pump(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.built.step(1.0 / 60.0);
         }
     }
-    Some(mine)
+
+    fn publish<M: Message + EncodeMessage>(&mut self, sender: &str, message: M) {
+        self.built.runner.bus().publish(Envelope {
+            topic: M::TOPIC.to_owned(),
+            sender: sender.to_owned(),
+            correlation: None,
+            payload: message.encode(),
+        });
+    }
+
+    /// A key press. A menu key takes three hops: game-ui routes it, the
+    /// owner acts on the action, and game-ui shows the screen that follows.
+    fn press(&mut self, key: &'static str) {
+        self.publish("platform", KeyDown { key });
+        self.pump(4);
+    }
+
+    fn clear(&self) {
+        self.events.lock().unwrap().clear();
+    }
+
+    /// Every captured message on `M`'s topic from `sender`, decoded.
+    fn heard<M>(&self, sender: &str) -> Vec<Vec<u8>>
+    where
+        M: Message,
+    {
+        self.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| event.sender == sender && event.topic == M::TOPIC)
+            .map(|event| event.payload.clone())
+            .collect()
+    }
+
+    fn ops(&self, sender: &str) -> Vec<EntityOp> {
+        self.heard::<EntityOpMessage>(sender)
+            .iter()
+            .filter_map(|payload| EntityOpMessage::decode(payload).ok())
+            .map(|message| message.0)
+            .collect()
+    }
+
+    /// The screens `owner` shows, from the latest game-ui frame.
+    fn screen(&self, owner: &str) -> String {
+        let events = self.events.lock().unwrap();
+        let Some(event) = events
+            .iter()
+            .rev()
+            .find(|event| event.sender == "game-ui" && event.topic == GameUiFrame::TOPIC)
+        else {
+            return String::new();
+        };
+        let text = GameUiFrame::decode(&event.payload).unwrap().text.to_owned();
+        let header = format!("screen {owner}/");
+        let mut mine = String::new();
+        let mut inside = false;
+        for line in text.lines() {
+            if line.starts_with("screen ") {
+                inside = line.starts_with(&header);
+            }
+            if inside {
+                mine.push_str(line);
+                mine.push('\n');
+            }
+        }
+        mine
+    }
+
+    fn assert_menu_title(&mut self, title: &str) {
+        self.pump(4);
+        let menu = self.screen("session");
+        assert!(
+            menu.contains(&format!("label {title:?}")),
+            "expected menu title {title:?} in\n{menu}"
+        );
+    }
+
+    fn loaded_area(&self) -> Option<String> {
+        self.heard::<Loaded>("area")
+            .last()
+            .map(|payload| Loaded::decode(payload).unwrap().area.to_owned())
+    }
+
+    /// Opens level selection from the start screen and picks the area at `index`.
+    fn enter_area(&mut self, index: usize) {
+        self.press("Return");
+        self.assert_menu_title("SELECT LEVEL");
+        for _ in 0..index {
+            self.press("Down");
+        }
+        self.press("Return");
+        self.pump(4);
+    }
+
+    /// Pause, then the pause screen's "Main Menu" button.
+    fn return_to_menu(&mut self) {
+        self.press("Escape");
+        self.assert_menu_title("SYSTEM PAUSED");
+        for _ in 0..3 {
+            self.press("Down");
+        }
+        self.press("Return");
+        self.assert_menu_title("ARTIFICIAL WILL");
+    }
+
+    fn hud(&self) -> String {
+        self.screen("will")
+    }
 }
 
 /// Whether `frame` holds a node that covers the whole `width`×`height` canvas.
@@ -100,567 +205,351 @@ fn covers_canvas(frame: &str, width: u32, height: u32) -> bool {
         .any(|line| line.ends_with(&format!("@0,0 {width}x{height}")))
 }
 
-fn assert_screen_title(
-    built: &mut bones_kernel::BuiltKernel,
-    captured: &Arc<Mutex<Vec<Envelope>>>,
-    expected: &str,
-) {
-    // A screen change reaches the frame three hops later: menu, game-ui, the spy.
-    pump(built, 4);
-    let frame = last_frame(&captured.lock().unwrap(), "menu").unwrap_or_default();
+fn will_spawned(ops: &[EntityOp]) -> bool {
+    ops.iter().any(|op| {
+        matches!(
+            op,
+            EntityOp::Spawn {
+                entity_id: WILL_ENTITY_ID,
+                ..
+            }
+        )
+    })
+}
+
+#[test]
+fn the_menu_starts_areas_and_will_enters_each_without_being_reloaded() {
+    let mut game = Game::start("menu", (800, 600));
+    game.assert_menu_title("ARTIFICIAL WILL");
+    let levels = {
+        game.press("Return");
+        game.assert_menu_title("SELECT LEVEL");
+        game.screen("session")
+    };
+    for title in ["Grass Field", "Overgrown Ruins", "White Harbour"] {
+        assert!(levels.contains(&format!("{title:?}")), "{title}:\n{levels}");
+    }
+    game.press("Return");
+    game.pump(4);
+    assert_eq!(game.loaded_area().as_deref(), Some("grass-field"));
     assert!(
-        frame.contains("screen menu/menu") && frame.contains(&format!("label {expected:?}")),
-        "expected menu title {expected:?} in
-{frame}"
+        will_spawned(&game.ops("will")),
+        "Will's body enters the area"
+    );
+    assert!(game.hud().contains("\"LIVES 3\""), "{}", game.hud());
+    assert!(
+        game.heard::<GameUiHide>("session")
+            .iter()
+            .any(|payload| { GameUiHide::decode(payload).is_ok_and(|hide| hide.screen == "menu") }),
+        "the menu hides in gameplay"
+    );
+
+    game.clear();
+    game.return_to_menu();
+    assert_eq!(game.heard::<Unloaded>("area").len(), 1);
+    assert!(game.hud().is_empty(), "the HUD leaves with the area");
+
+    game.clear();
+    game.enter_area(1);
+    assert_eq!(game.loaded_area().as_deref(), Some("ruins"));
+    assert!(will_spawned(&game.ops("will")));
+    game.pump(2);
+    let drawn: Vec<u32> = game
+        .heard::<DrawSprite>("game-core")
+        .iter()
+        .filter_map(|payload| DrawSprite::decode(payload).ok())
+        .map(|sprite| sprite.id)
+        .collect();
+    assert!(
+        drawn.iter().any(|id| *id > 10_000),
+        "the area's sprites are drawn"
+    );
+    assert!(game.built.registry.call("test", "will", &[]).is_ok());
+    assert!(
+        game.events
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|event| !event.topic.starts_with("extension-control/")),
+        "no extension is loaded or unloaded"
     );
 }
 
 #[test]
-fn menu_controls_level_load_unload_and_switch_lifecycle() {
-    let saves = SavesDir::create("menu");
-    let extensions = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("extensions/target/wasm32-wasip2/release");
-    let mut built = crate::paths::catalog_dir(bones_kernel::Kernel::new(), &extensions)
-        .startup_extension("menu")
-        .extension_controller("menu")
-        .saves_dir(saves.0.clone())
-        .module(bones_kernel::game_core::GameCore::new())
-        .module(GameUi::new())
-        .build()
-        .unwrap();
-    announce_logical_canvas(&mut built, 800, 600);
+fn swings_rewards_damage_and_game_over_flow_through_the_kit() {
+    let mut game = Game::start("combat", (960, 540));
+    game.enter_area(0);
+    game.clear();
 
-    let captured_graphics = Arc::new(Mutex::new(Vec::new()));
-    let graphics_sink = Arc::clone(&captured_graphics);
-    let graphics_spy = built
-        .runner
-        .bus()
-        .register("game-ui-test", move |event: &Envelope| {
-            graphics_sink.lock().unwrap().push(event.clone());
-        });
-    graphics_spy.subscribe("gfx/*");
-    graphics_spy.subscribe(UI_FRAME);
-    built.step(1.0 / 60.0);
-    built.step(1.0 / 60.0);
-    assert_screen_title(&mut built, &captured_graphics, "ARTIFICIAL WILL");
-
-    assert!(built.registry.call("test", "menu", &[]).is_ok());
-    assert!(built.registry.call("test", "will", &[]).is_err());
-    assert!(built.registry.call("test", "level_one", &[]).is_err());
-    assert!(built.registry.call("test", "level_two", &[]).is_err());
-
-    press(&mut built, "Return");
-    assert_screen_title(&mut built, &captured_graphics, "SELECT LEVEL");
-    press(&mut built, "Return");
-    built.step(1.0 / 60.0);
-
-    assert!(built.registry.call("test", "will", &[]).is_ok());
-    assert!(built.registry.call("test", "level_one", &[]).is_ok());
-    assert!(built.registry.call("test", "level_two", &[]).is_err());
-
-    press(&mut built, "Escape");
-    assert_screen_title(&mut built, &captured_graphics, "SYSTEM PAUSED");
-    press(&mut built, "Down");
-    press(&mut built, "Down");
-    press(&mut built, "Down");
-    press(&mut built, "Return");
-    assert_screen_title(&mut built, &captured_graphics, "ARTIFICIAL WILL");
-    built.step(1.0 / 60.0);
-
-    assert!(built.registry.call("test", "will", &[]).is_err());
-    assert!(built.registry.call("test", "level_one", &[]).is_err());
-    assert!(built.registry.call("test", "level_two", &[]).is_err());
-
-    press(&mut built, "Return");
-    assert_screen_title(&mut built, &captured_graphics, "SELECT LEVEL");
-    press(&mut built, "Down");
-    press(&mut built, "Return");
-    for _ in 0..4 {
-        built.step(1.0 / 60.0);
-    }
-
-    assert!(built.registry.call("test", "will", &[]).is_ok());
-    assert!(built.registry.call("test", "level_one", &[]).is_err());
-    assert!(built.registry.call("test", "level_two", &[]).is_ok());
-    let graphics = captured_graphics.lock().unwrap();
-    let drawn_sprite_ids = graphics
+    game.press("Space");
+    assert!(game
+        .heard::<Attack>("will")
         .iter()
-        .filter(|event| event.topic == DrawSprite::TOPIC)
-        .filter_map(|event| DrawSprite::decode(&event.payload).ok())
-        .map(|sprite| sprite.id)
-        .collect::<Vec<_>>();
-    assert!(drawn_sprite_ids.contains(&20));
-    assert!(drawn_sprite_ids.contains(&21));
-    assert!(drawn_sprite_ids.contains(&22));
-    assert!(drawn_sprite_ids.iter().any(|id| (30..=32).contains(id)));
-    drop(graphics);
+        .any(|payload| Attack::decode(payload).is_ok()));
+    // Will's own swing breaks box-2 (2 coins) beside the spawn; judge only the next one.
+    game.pump(30);
+    game.clear();
 
-    press(&mut built, "Escape");
-    assert_screen_title(&mut built, &captured_graphics, "SYSTEM PAUSED");
-    press(&mut built, "Down");
-    press(&mut built, "Down");
-    press(&mut built, "Return");
-    assert_screen_title(&mut built, &captured_graphics, "SELECT LEVEL");
-    press(&mut built, "Return");
-    built.step(1.0 / 60.0);
-
-    assert!(built.registry.call("test", "will", &[]).is_ok());
-    assert!(built.registry.call("test", "level_one", &[]).is_ok());
-    assert!(built.registry.call("test", "level_two", &[]).is_err());
-}
-
-#[test]
-fn combat_rewards_hud_and_game_over_flow_across_extensions() {
-    let saves = SavesDir::create("combat");
-    let extensions = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("extensions/target/wasm32-wasip2/release");
-    let mut built = crate::paths::catalog_dir(bones_kernel::Kernel::new(), &extensions)
-        .startup_extension("menu")
-        .extension_controller("menu")
-        .saves_dir(saves.0.clone())
-        .module(bones_kernel::game_core::GameCore::new())
-        .module(GameUi::new())
-        .build()
-        .unwrap();
-    announce_logical_canvas(&mut built, 960, 540);
-
-    let captured = Arc::new(Mutex::new(Vec::new()));
-    let sink = Arc::clone(&captured);
-    let spy = built
-        .runner
-        .bus()
-        .register("combat-flow-test", move |event: &Envelope| {
-            sink.lock().unwrap().push(event.clone());
-        });
-    for topic in ["game/*", "game-core/*", "gfx/*", "game-ui/*"] {
-        spy.subscribe(topic);
-    }
-
-    pump(&mut built, 2);
-    press(&mut built, "Return");
-    press(&mut built, "Return");
-    pump(&mut built, 10);
-    assert!(captured.lock().unwrap().iter().any(|event| {
-        event.sender == "menu"
-            && event.topic == GameUiHide::TOPIC
-            && GameUiHide::decode(&event.payload).is_ok_and(|hide| hide.screen == "menu")
-    }));
-    captured.lock().unwrap().clear();
-
-    press(&mut built, "Space");
-    pump(&mut built, 2);
-    assert!(captured.lock().unwrap().iter().any(|event| {
-        event.sender == "will"
-            && event.topic == AttackRequested::TOPIC
-            && AttackRequested::decode(&event.payload).is_ok()
-    }));
-
-    publish_message(
-        &mut built,
+    // box-1 stands at (242, 442) with a 1-coin reward.
+    game.publish(
         "will",
-        AttackRequested {
+        Attack {
             sequence: 100,
-            origin_x: 180.0,
-            origin_y: 442.0,
-            direction: AttackDirection::Right,
+            x: 180.0,
+            y: 442.0,
+            direction: Direction::Right,
             reach: 80.0,
             half_width: 24.0,
+            damage: 1,
         },
     );
-    pump(&mut built, 10);
-    {
-        let events = captured.lock().unwrap();
-        assert!(events.iter().any(|event| {
-            event.sender == "level_one"
-                && event.topic == HitConfirmed::TOPIC
-                && HitConfirmed::decode(&event.payload)
-                    .is_ok_and(|hit| hit.entity_id == 2 && hit.sequence == 100)
-        }));
-        assert!(events.iter().any(|event| {
-            event.sender == "level_one"
-                && event.topic == RewardGranted::TOPIC
-                && RewardGranted::decode(&event.payload)
-                    .is_ok_and(|reward| reward.experience == 0 && reward.coins == 1)
-        }));
-        assert!(events.iter().any(|event| {
-            event.sender == "level_one"
-                && event.topic == EntityOpMessage::TOPIC
-                && EntityOpMessage::decode(&event.payload)
-                    .is_ok_and(|message| matches!(message.0, EntityOp::Despawn { entity_id: 2 }))
-        }));
-        assert!(events.iter().any(|event| {
-            event.sender == "will"
-                && event.topic == PlayerStats::TOPIC
-                && PlayerStats::decode(&event.payload).is_ok_and(|stats| stats.coins == 3)
-        }));
-        let hud = last_frame(&events, "will").unwrap_or_default();
-        assert!(hud.contains("\"COINS 3\""), "{hud}");
-    }
+    game.pump(6);
+    let hit = game.heard::<Hit>("gameplay");
+    assert_eq!(Hit::decode(&hit[0]).unwrap().entity_id, FIRST_AREA_ENTITY);
+    let defeated = game.heard::<Defeated>("gameplay");
+    assert_eq!(
+        Defeated::decode(&defeated[0]).unwrap().rewards,
+        r#"{"coins":1}"#
+    );
+    assert!(game.ops("area").contains(&EntityOp::Despawn {
+        entity_id: FIRST_AREA_ENTITY
+    }));
+    assert!(game.hud().contains("\"COINS 3\""), "{}", game.hud());
 
-    press(&mut built, "Escape");
-    press(&mut built, "Down");
-    press(&mut built, "Down");
-    press(&mut built, "Return");
-    press(&mut built, "Down");
-    press(&mut built, "Return");
-    pump(&mut built, 5);
-    assert!(built.registry.call("test", "level_two", &[]).is_ok());
-    captured.lock().unwrap().clear();
-
-    let attack_slime = |built: &mut bones_kernel::BuiltKernel, sequence| {
-        publish_message(
-            built,
+    game.return_to_menu();
+    game.enter_area(1);
+    game.clear();
+    // slime-1 stands at (480, 288), after the ruins' fifteen rocks.
+    let slime = FIRST_AREA_ENTITY + 15;
+    let swing = |game: &mut Game, sequence| {
+        game.publish(
             "will",
-            AttackRequested {
+            Attack {
                 sequence,
-                origin_x: 420.0,
-                origin_y: 288.0,
-                direction: AttackDirection::Right,
+                x: 420.0,
+                y: 288.0,
+                direction: Direction::Right,
                 reach: 80.0,
                 half_width: 24.0,
+                damage: 1,
             },
         );
+        game.pump(4);
     };
-    attack_slime(&mut built, 200);
-    pump(&mut built, 2);
-    assert!(captured.lock().unwrap().iter().any(|event| {
-        event.sender == "level_two"
-            && event.topic == HitConfirmed::TOPIC
-            && HitConfirmed::decode(&event.payload)
-                .is_ok_and(|hit| hit.entity_id == 200 && hit.sequence == 200)
-    }));
-    assert!(captured.lock().unwrap().iter().any(|event| {
-        event.sender == "level_two"
-            && event.topic == EntityOpMessage::TOPIC
-            && EntityOpMessage::decode(&event.payload).is_ok_and(|message| {
-                matches!(
-                    message.0,
-                    EntityOp::SetSprite {
-                        entity_id: 200,
-                        presentation
-                    } if presentation.sprite.sprite_id == 39 && presentation.sprite.frame_count == 5
-                )
-            })
-    }));
-    assert!(!captured
-        .lock()
-        .unwrap()
+    swing(&mut game, 200);
+    assert!(game
+        .heard::<Hit>("gameplay")
         .iter()
-        .any(|event| { event.sender == "will" && event.topic == DrawRect::TOPIC }));
-    captured.lock().unwrap().clear();
+        .any(|payload| Hit::decode(payload).unwrap().entity_id == slime));
+    assert!(
+        game.ops("area").iter().any(|op| matches!(
+            op,
+            EntityOp::SetSprite { entity_id, presentation }
+                if *entity_id == slime && presentation.sprite.frame_count == 5
+        )),
+        "the hurt animation plays"
+    );
+    game.clear();
+    swing(&mut game, 201);
+    game.pump(4);
+    assert!(
+        game.ops("area").iter().any(|op| matches!(
+            op,
+            EntityOp::Spawn { entity_id, collider_half_w, sprite: Some(sprite), .. }
+                if *entity_id == slime && *collider_half_w == 0.0 && sprite.frame_count == 10
+        )),
+        "the dying slime loses its collider"
+    );
+    assert!(game.hud().contains("\"XP 1\""), "{}", game.hud());
+    assert!(
+        game.hud().contains("\"COINS 3\""),
+        "coins carry over: {}",
+        game.hud()
+    );
 
-    attack_slime(&mut built, 201);
-    pump(&mut built, 6);
-    {
-        let events = captured.lock().unwrap();
-        assert!(events.iter().any(|event| {
-            event.sender == "level_two"
-                && event.topic == HitConfirmed::TOPIC
-                && HitConfirmed::decode(&event.payload)
-                    .is_ok_and(|hit| hit.entity_id == 200 && hit.sequence == 201)
-        }));
-        assert!(events.iter().any(|event| {
-            event.sender == "level_two"
-                && event.topic == RewardGranted::TOPIC
-                && RewardGranted::decode(&event.payload)
-                    .is_ok_and(|reward| reward.experience == 1 && reward.coins == 0)
-        }));
-        assert!(events.iter().any(|event| {
-            event.sender == "will"
-                && event.topic == PlayerStats::TOPIC
-                && PlayerStats::decode(&event.payload)
-                    .is_ok_and(|stats| stats.experience == 1 && stats.level == 1)
-        }));
-        assert!(events.iter().any(|event| {
-            event.sender == "level_two"
-                && event.topic == EntityOpMessage::TOPIC
-                && EntityOpMessage::decode(&event.payload).is_ok_and(|message| {
-                    matches!(
-                        message.0,
-                        EntityOp::Spawn {
-                            entity_id: 200,
-                            sprite: Some(sprite),
-                            collider_half_w: 0.0,
-                            collider_half_h: 0.0,
-                            ..
-                        } if sprite.sprite_id == 42 && sprite.frame_count == 10
-                    )
-                })
-        }));
-    }
-    captured.lock().unwrap().clear();
-    publish_message(
-        &mut built,
-        "level_two",
-        PlayerDamaged {
+    game.clear();
+    game.publish(
+        "gameplay",
+        Damage {
+            target: WILL_ENTITY_ID,
             amount: 1,
             source_x: 464.0,
             source_y: 600.0,
         },
     );
-    pump(&mut built, 2);
-    {
-        let events = captured.lock().unwrap();
-        assert!(events.iter().any(|event| {
-            event.sender == "will"
-                && event.topic == EntityOpMessage::TOPIC
-                && EntityOpMessage::decode(&event.payload).is_ok_and(|message| {
-                    matches!(
-                        message.0,
-                        EntityOp::SetVelocity {
-                            entity_id: 1,
-                            vx,
-                            vy
-                        } if vx.abs() < 0.001 && vy < -200.0
-                    )
-                })
-        }));
-        assert!(!events
-            .iter()
-            .any(|event| { event.sender == "will" && event.topic == DrawRect::TOPIC }));
-        assert!(events.iter().any(|event| {
-            event.sender == "will"
-                && event.topic == EntityOpMessage::TOPIC
-                && EntityOpMessage::decode(&event.payload).is_ok_and(|message| {
-                    matches!(
-                        message.0,
-                        EntityOp::SetSpriteTint {
-                            entity_id: 1,
-                            tint: (255, 48, 58, 255)
-                        }
-                    )
-                })
-        }));
-        assert!(events.iter().any(|event| {
-            event.sender == "will"
-                && event.topic == PlayerStats::TOPIC
-                && PlayerStats::decode(&event.payload).is_ok_and(|stats| stats.lives == 2)
-        }));
-    }
-    pump(&mut built, 50);
-    {
-        let events = captured.lock().unwrap();
-        assert!(events.iter().any(|event| {
-            event.sender == "will"
-                && event.topic == EntityOpMessage::TOPIC
-                && EntityOpMessage::decode(&event.payload).is_ok_and(|message| {
-                    matches!(
-                        message.0,
-                        EntityOp::SetSprite {
-                            entity_id: 1,
-                            presentation
-                        } if (50..=53).contains(&presentation.sprite.sprite_id)
-                            && presentation.sprite.frame_count == 2
-                            && presentation.looping
-                    )
-                })
-        }));
-        assert!(events.iter().any(|event| {
-            event.sender == "level_two"
-                && event.topic == EntityOpMessage::TOPIC
-                && EntityOpMessage::decode(&event.payload)
-                    .is_ok_and(|message| matches!(message.0, EntityOp::Despawn { entity_id: 200 }))
-        }));
-    }
-    captured.lock().unwrap().clear();
-    publish_message(
-        &mut built,
-        "level_two",
-        PlayerDamaged {
+    game.pump(4);
+    let will_ops = game.ops("will");
+    assert!(
+        will_ops.iter().any(|op| matches!(
+            op,
+            EntityOp::SetVelocity { entity_id: WILL_ENTITY_ID, vx, vy }
+                if vx.abs() < 0.001 && *vy < -200.0
+        )),
+        "knockback away from the attacker"
+    );
+    assert!(will_ops.contains(&EntityOp::SetSpriteTint {
+        entity_id: WILL_ENTITY_ID,
+        tint: (255, 48, 58, 255)
+    }));
+    assert!(game.hud().contains("\"LIVES 2\""), "{}", game.hud());
+
+    game.pump(60);
+    game.clear();
+    game.publish(
+        "gameplay",
+        Damage {
+            target: WILL_ENTITY_ID,
             amount: 3,
             source_x: 480.0,
             source_y: 576.0,
         },
     );
-    pump(&mut built, 20);
-    {
-        let events = captured.lock().unwrap();
-        assert!(events.iter().any(|event| {
-            event.sender == "will"
-                && event.topic == PlayerDefeated::TOPIC
-                && PlayerDefeated::decode(&event.payload).is_ok()
-        }));
-        let stats = events
-            .iter()
-            .filter(|event| event.sender == "will" && event.topic == PlayerStats::TOPIC)
-            .filter_map(|event| PlayerStats::decode(&event.payload).ok())
-            .collect::<Vec<_>>();
-        assert!(stats.iter().any(|stats| stats.lives == 0));
-        assert_eq!(
-            stats.last(),
-            Some(&PlayerStats {
-                lives: 0,
-                experience: 1,
-                level: 1,
-                coins: 0,
-            })
-        );
-        let game_over = last_frame(&events, "menu").unwrap_or_default();
-        let title = game_over
-            .lines()
-            .find(|line| line.contains("label \"GAME OVER\""))
-            .unwrap_or_else(|| {
-                panic!(
-                    "no GAME OVER title in
-{game_over}"
-                )
-            });
-        assert!(title.contains("@0,"), "title spans the canvas: {title}");
-        assert!(title.contains(" 960x"), "title spans the canvas: {title}");
-        assert!(events.iter().any(|event| {
-            event.sender == "menu"
-                && event.topic == PauseChanged::TOPIC
-                && PauseChanged::decode(&event.payload).is_ok_and(|pause| pause.paused)
-        }));
-        assert!(
-            game_over.contains("button \"PRESS ENTER TO MAIN MENU\" [action=main-menu] focused"),
-            "{game_over}"
-        );
-        assert!(covers_canvas(&game_over, 960, 540), "{game_over}");
-    }
-    assert!(built.registry.call("test", "will", &[]).is_ok());
-    assert!(built.registry.call("test", "level_two", &[]).is_ok());
+    game.pump(8);
+    assert_eq!(game.heard::<PlayerDefeated>("will").len(), 1);
+    assert!(game
+        .heard::<PauseChanged>("session")
+        .iter()
+        .any(|payload| PauseChanged::decode(payload).unwrap().paused));
+    let game_over = game.screen("session");
+    assert!(
+        game_over.contains("button \"PRESS ENTER TO MAIN MENU\" [action=main-menu] focused"),
+        "{game_over}"
+    );
+    assert!(covers_canvas(&game_over, 960, 540), "{game_over}");
 
-    captured.lock().unwrap().clear();
-    press(&mut built, "Return");
-    pump(&mut built, 5);
-    assert!(built.registry.call("test", "will", &[]).is_err());
-    assert!(built.registry.call("test", "level_two", &[]).is_err());
-    let start = last_frame(&captured.lock().unwrap(), "menu").unwrap_or_default();
-    assert!(start.contains("label \"ARTIFICIAL WILL\""), "{start}");
-    assert!(covers_canvas(&start, 960, 540), "{start}");
+    game.press("Return");
+    game.assert_menu_title("ARTIFICIAL WILL");
+    assert!(covers_canvas(&game.screen("session"), 960, 540));
 }
 
 #[test]
 fn slime_contact_is_harmless_and_a_timed_attack_deals_damage() {
-    let saves = SavesDir::create("slime-attack");
-    let extensions = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("extensions/target/wasm32-wasip2/release");
-    let mut built = crate::paths::catalog_dir(bones_kernel::Kernel::new(), &extensions)
-        .startup_extension("menu")
-        .extension_controller("menu")
-        .saves_dir(saves.0.clone())
-        .module(bones_kernel::game_core::GameCore::new())
-        .module(GameUi::new())
-        .build()
-        .unwrap();
-    announce_logical_canvas(&mut built, 800, 600);
-
-    let captured = Arc::new(Mutex::new(Vec::new()));
-    let sink = Arc::clone(&captured);
-    let spy = built
-        .runner
-        .bus()
-        .register("slime-attack-test", move |event: &Envelope| {
-            sink.lock().unwrap().push(event.clone());
-        });
-    for topic in ["game/*", "game-core/*"] {
-        spy.subscribe(topic);
-    }
-
-    pump(&mut built, 2);
-    press(&mut built, "Return");
-    press(&mut built, "Down");
-    press(&mut built, "Return");
-    pump(&mut built, 5);
-    assert!(built.registry.call("test", "level_two", &[]).is_ok());
-
-    captured.lock().unwrap().clear();
-    publish_message(
-        &mut built,
+    let mut game = Game::start("slime-attack", (800, 600));
+    game.enter_area(1);
+    game.clear();
+    game.publish(
         "game-core",
         Collision {
-            entity_id_a: 1,
-            entity_id_b: 201,
+            entity_id_a: WILL_ENTITY_ID,
+            entity_id_b: FIRST_AREA_ENTITY + 16,
         },
     );
-    pump(&mut built, 2);
-    assert!(!captured
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|event| { event.sender == "level_two" && event.topic == PlayerDamaged::TOPIC }));
+    game.pump(2);
+    assert!(game.heard::<Damage>("gameplay").is_empty());
 
-    captured.lock().unwrap().clear();
-    pump(&mut built, 100);
-    let events = captured.lock().unwrap();
-    assert!(events.iter().any(|event| {
-        event.sender == "level_two"
-            && event.topic == EntityOpMessage::TOPIC
-            && EntityOpMessage::decode(&event.payload).is_ok_and(|message| {
-                matches!(
-                    message.0,
-                    EntityOp::SetSprite { presentation, .. }
-                        if (36..=38).contains(&presentation.sprite.sprite_id)
-                )
-            })
-    }));
-    assert_eq!(
-        events
-            .iter()
-            .filter(|event| { event.sender == "level_two" && event.topic == PlayerDamaged::TOPIC })
-            .filter_map(|event| PlayerDamaged::decode(&event.payload).ok())
-            .count(),
-        1
-    );
-    assert!(events.iter().any(|event| {
-        event.sender == "will"
-            && event.topic == PlayerStats::TOPIC
-            && PlayerStats::decode(&event.payload).is_ok_and(|stats| stats.lives == 2)
-    }));
+    game.pump(120);
+    let attacks = game.ops("area").into_iter().any(|op| {
+        matches!(op, EntityOp::SetSprite { presentation, .. }
+            if presentation.sprite.frame_count >= 9 && !presentation.looping)
+    });
+    assert!(attacks, "a slime winds up an attack");
+    let damage = game.heard::<Damage>("gameplay");
+    assert!(!damage.is_empty(), "a slime's attack lands");
+    assert!(game.hud().contains("\"LIVES 2\""), "{}", game.hud());
 }
 
 #[test]
-fn white_harbour_loads_its_map_props_and_cast_without_enemies() {
-    let saves = SavesDir::create("harbour");
-    let extensions = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("extensions/target/wasm32-wasip2/release");
-    let mut built = crate::paths::catalog_dir(bones_kernel::Kernel::new(), &extensions)
-        .startup_extension("menu")
-        .extension_controller("menu")
-        .saves_dir(saves.0.clone())
-        .module(bones_kernel::game_core::GameCore::new())
-        .module(GameUi::new())
-        .build()
-        .unwrap();
-    announce_logical_canvas(&mut built, 960, 540);
+fn white_harbours_script_talks_rewards_and_travels() {
+    let mut game = Game::start("harbour", (960, 540));
+    game.enter_area(2);
+    assert_eq!(game.loaded_area().as_deref(), Some("white-harbour"));
+    game.pump(4);
+    let drawn = game.heard::<DrawSprite>("game-core").len();
+    assert!(drawn > 30, "the harbour's tiles, props, and cast are drawn");
 
-    let captured = Arc::new(Mutex::new(Vec::new()));
-    let sink = Arc::clone(&captured);
-    let spy = built
-        .runner
-        .bus()
-        .register("harbour-test", move |event: &Envelope| {
-            sink.lock().unwrap().push(event.clone());
-        });
-    spy.subscribe("gfx/*");
-
-    pump(&mut built, 2);
-    press(&mut built, "Return");
-    press(&mut built, "Down");
-    press(&mut built, "Down");
-    press(&mut built, "Return");
-    pump(&mut built, 4);
-
-    let registry = &built.registry;
-    assert!(registry.call("test", "level_three", &[]).is_ok());
-    assert!(registry.call("test", "level_two", &[]).is_err());
-    let events = captured.lock().unwrap();
-    let drawn: Vec<u32> = events
-        .iter()
-        .filter(|event| event.sender == "game-core" && event.topic == DrawSprite::TOPIC)
-        .filter_map(|event| DrawSprite::decode(&event.payload).ok())
-        .map(|sprite| sprite.id)
-        .collect();
-    assert!(drawn.contains(&300), "harbour tiles are drawn");
-    assert!(
-        drawn.iter().any(|id| (310..=319).contains(id)),
-        "props are drawn"
+    game.clear();
+    // The merchant stands at (360, 360).
+    game.publish(
+        "will",
+        Interact {
+            x: 360.0,
+            y: 380.0,
+            reach: 72.0,
+        },
     );
-    assert!(
-        drawn.contains(&330) && drawn.contains(&331),
-        "spawn pad and beam are drawn"
+    game.pump(6);
+    let dialogue = game.screen("white-harbour");
+    assert!(dialogue.contains("Welcome to White Harbour"), "{dialogue}");
+    let reward = game.heard::<Reward>("white-harbour");
+    assert_eq!(Reward::decode(&reward[0]).unwrap().amount, 5);
+    assert!(game.hud().contains("\"COINS 5\""), "{}", game.hud());
+    game.press("Return");
+    game.pump(2);
+    assert!(game.screen("white-harbour").is_empty(), "Goodbye closes it");
+
+    // The merchant pays once.
+    game.publish(
+        "will",
+        Interact {
+            x: 360.0,
+            y: 380.0,
+            reach: 72.0,
+        },
     );
-    assert!(drawn.iter().any(|id| *id >= 340), "characters are drawn");
-    assert!(!drawn.iter().any(|id| (30..=44).contains(id)), "no slimes");
+    game.pump(6);
+    game.press("Return");
+    assert_eq!(game.heard::<Reward>("white-harbour").len(), 1);
+
+    // The spawn pad's beam carries Will to the ruins, coins and all.
+    game.clear();
+    game.publish(
+        "will",
+        Interact {
+            x: 900.0,
+            y: 480.0,
+            reach: 72.0,
+        },
+    );
+    game.pump(6);
+    assert!(game.screen("white-harbour").contains("Travel"));
+    game.press("Return");
+    game.pump(6);
+    assert_eq!(game.loaded_area().as_deref(), Some("ruins"));
+    assert!(will_spawned(&game.ops("will")));
+    assert!(game.hud().contains("\"COINS 5\""), "{}", game.hud());
+}
+
+#[test]
+fn progression_carries_across_sessions_until_reset() {
+    let saves = std::env::temp_dir().join(format!(
+        "artificial-will-progress-test-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&saves);
+    {
+        let mut game = Game::start_with_saves(saves.clone(), (800, 600));
+        game.enter_area(0);
+        game.publish(
+            "e2e",
+            Reward {
+                amount: 7,
+                kind: "coins",
+            },
+        );
+        game.pump(3);
+        assert!(game.hud().contains("\"COINS 7\""), "{}", game.hud());
+        game.saves = std::env::temp_dir().join("artificial-will-keep");
+    }
+    let mut game = Game::start_with_saves(saves, (800, 600));
+    game.enter_area(0);
+    assert!(game.hud().contains("\"COINS 7\""), "{}", game.hud());
+
+    game.return_to_menu();
+    // Settings: the second button on the start screen; Reset progress is
+    // below Fullscreen and the resolutions.
+    game.press("Down");
+    game.press("Return");
+    game.assert_menu_title("DISPLAY SETTINGS");
+    let settings = game.screen("session");
+    let buttons = settings
+        .lines()
+        .filter(|l| l.trim_start().starts_with("button"))
+        .count();
+    for _ in 0..buttons - 2 {
+        game.press("Down");
+    }
+    game.press("Return");
+    game.press("Escape");
+    game.enter_area(0);
+    assert!(game.hud().contains("\"COINS 0\""), "{}", game.hud());
 }

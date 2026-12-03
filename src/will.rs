@@ -1,0 +1,378 @@
+//! Will: the player character as a native module. Will's rules, stats, and
+//! progression live here across areas; its body is spawned into each area
+//! the area module loads, at the area's spawn point.
+
+mod character;
+mod combat_state;
+mod damage_reaction;
+mod held_keys;
+mod hud;
+mod player_mode;
+mod player_state;
+
+use std::collections::BTreeMap;
+
+use bones_kernel::bus::{Envelope, Handler, Module, ModuleContext, Registry};
+use bones_kernel::messages::area::{Interact, Loaded, Reward, Unloaded};
+use bones_kernel::messages::game_core::{EntityOp, EntityOpMessage, EntityTransform};
+use bones_kernel::messages::game_ui::{Hide, Set, Show, Value};
+use bones_kernel::messages::gameplay::{Damage, Defeated, Target};
+use bones_kernel::messages::input::{KeyDown, KeyUp};
+use bones_kernel::messages::persistence::{Save, ENDPOINT as PERSISTENCE};
+use bones_kernel::messages::{DecodeMessage, Message};
+use bones_kernel::read_tick_dt;
+
+use crate::bus::Publisher;
+use crate::messages::{PauseChanged, PlayerDefeated, ProgressReset, SessionReset, WILL_ENTITY_ID};
+use combat_state::{CombatState, DamageOutcome, Progress, Stats};
+use damage_reaction::DamageReaction;
+use held_keys::HeldKeys;
+use player_state::PlayerState;
+
+/// Will's name on the bus, and the owner of its save file and HUD.
+pub const NAME: &str = "will";
+
+/// How far Will reaches when interacting (`E`).
+const INTERACT_REACH: f32 = 72.0;
+
+pub struct Will {
+    bus: Publisher,
+    registry: Option<Registry>,
+    held: HeldKeys,
+    player: PlayerState,
+    combat: CombatState,
+    reaction: DamageReaction,
+    paused: bool,
+    /// Whether Will's body is in an area.
+    in_world: bool,
+    sprites_loaded: bool,
+    progress_loaded: bool,
+    /// The stats the HUD last showed; `None` while the HUD is hidden.
+    hud_shown: Option<Stats>,
+}
+
+impl Will {
+    pub fn new() -> Self {
+        Self {
+            bus: Publisher::new(NAME),
+            registry: None,
+            held: HeldKeys::default(),
+            player: PlayerState::default(),
+            combat: CombatState::default(),
+            reaction: DamageReaction::default(),
+            paused: false,
+            in_world: false,
+            sprites_loaded: false,
+            progress_loaded: false,
+            hud_shown: None,
+        }
+    }
+
+    fn op(&self, op: EntityOp) {
+        self.bus.publish(&EntityOpMessage(op));
+    }
+
+    /// Reads the saved progression once, on the first tick, when every
+    /// module is registered.
+    fn load_progress(&mut self) {
+        if std::mem::replace(&mut self.progress_loaded, true) {
+            return;
+        }
+        let saved = self
+            .registry
+            .as_ref()
+            .and_then(|registry| registry.call(NAME, PERSISTENCE, &[]).ok())
+            .and_then(|bytes| Progress::decode(&bytes));
+        if let Some(progress) = saved {
+            self.combat.restore(progress);
+        }
+    }
+
+    fn save_progress(&self) {
+        self.bus.publish(&Save {
+            bytes: &self.combat.progress().encode(),
+        });
+    }
+
+    fn grant(&mut self, kind: &str, amount: u32) {
+        if self.combat.grant(kind, amount) {
+            self.save_progress();
+        }
+    }
+
+    /// Shows the HUD while Will is in an area, sending only changed values.
+    fn sync_hud(&mut self) {
+        if !self.in_world {
+            if self.hud_shown.take().is_some() {
+                self.bus.publish(&Hide {
+                    screen: hud::SCREEN,
+                });
+            }
+            return;
+        }
+        let stats = self.combat.stats();
+        let previous = self.hud_shown.replace(stats);
+        if previous == Some(stats) {
+            return;
+        }
+        let before = previous.map(hud::values);
+        for (index, (name, value)) in hud::values(stats).into_iter().enumerate() {
+            if before.is_some_and(|b| b[index].1 == value) {
+                continue;
+            }
+            self.bus.publish(&Set {
+                screen: hud::SCREEN,
+                name,
+                value: Value::Number(value),
+            });
+        }
+        if previous.is_none() {
+            self.bus.publish(&Show {
+                screen: hud::SCREEN,
+                document: hud::DOCUMENT,
+            });
+        }
+    }
+
+    fn enter_area(&mut self, at: (f32, f32)) {
+        if !std::mem::replace(&mut self.sprites_loaded, true) {
+            character::load_sprites(&self.bus);
+        }
+        self.held = HeldKeys::default();
+        self.player = PlayerState::default();
+        self.reaction = DamageReaction::default();
+        self.combat.update_position(at.0, at.1);
+        character::spawn(&self.bus, &self.player, at);
+        self.bus.publish(&Target {
+            entity_id: WILL_ENTITY_ID,
+        });
+        self.in_world = true;
+    }
+
+    fn leave_area(&mut self) {
+        if std::mem::replace(&mut self.in_world, false) {
+            self.op(EntityOp::Despawn {
+                entity_id: WILL_ENTITY_ID,
+            });
+        }
+    }
+
+    fn controls_active(&self) -> bool {
+        self.in_world && !self.paused && !self.reaction.active()
+    }
+
+    fn key_down(&mut self, key: &str) {
+        if !self.controls_active() {
+            return;
+        }
+        match key {
+            "Space" => {
+                if self.player.press_attack() {
+                    let direction = self.player.attack_direction();
+                    character::publish_presentation(&self.bus, &self.player);
+                    let attack = self.combat.attack(direction);
+                    self.bus.publish(&attack);
+                }
+            }
+            "E" => {
+                let (x, y) = self.combat.position();
+                self.bus.publish(&Interact {
+                    x,
+                    y,
+                    reach: INTERACT_REACH,
+                });
+            }
+            _ => self.held.set(key, true),
+        }
+    }
+
+    fn key_up(&mut self, key: &str) {
+        if !self.controls_active() {
+            return;
+        }
+        match key {
+            "Space" => self.player.release_attack(),
+            _ => self.held.set(key, false),
+        }
+    }
+
+    fn damaged(&mut self, damage: Damage) {
+        let outcome = self.combat.damage(damage.amount);
+        if outcome == DamageOutcome::Ignored {
+            return;
+        }
+        self.held = HeldKeys::default();
+        let facing = self.player.attack_direction();
+        self.player.start_damage();
+        let source = (damage.source_x.is_finite() && damage.source_y.is_finite())
+            .then_some((damage.source_x, damage.source_y));
+        self.reaction.start(self.combat.position(), source, facing);
+        character::publish_presentation(&self.bus, &self.player);
+        self.op(EntityOp::SetSpriteTint {
+            entity_id: WILL_ENTITY_ID,
+            tint: self.reaction.tint(),
+        });
+        if outcome == DamageOutcome::Defeated {
+            self.bus.publish(&PlayerDefeated);
+        }
+    }
+
+    fn tick(&mut self, dt: f32) {
+        self.load_progress();
+        if self.in_world && !self.paused {
+            self.step(dt);
+        }
+        self.sync_hud();
+    }
+
+    fn step(&mut self, dt: f32) {
+        let reacting = self.reaction.active();
+        let (vx, vy) = if reacting {
+            self.reaction.velocity_for_tick(dt)
+        } else {
+            self.held.velocity()
+        };
+        self.op(EntityOp::SetVelocity {
+            entity_id: WILL_ENTITY_ID,
+            vx,
+            vy,
+        });
+        let presentation_changed = if reacting {
+            let previous = self.reaction.tint();
+            let recovered = self.reaction.tick(dt);
+            let tint = self.reaction.tint();
+            if tint != previous {
+                self.op(EntityOp::SetSpriteTint {
+                    entity_id: WILL_ENTITY_ID,
+                    tint,
+                });
+            }
+            recovered && self.player.recover_from_damage()
+        } else {
+            self.player.tick(dt, vx, vy)
+        };
+        if presentation_changed {
+            character::publish_presentation(&self.bus, &self.player);
+        }
+        self.combat.tick(dt);
+    }
+}
+
+impl Module for Will {
+    fn name(&self) -> &str {
+        NAME
+    }
+
+    fn init(&mut self, ctx: &mut ModuleContext) -> Result<(), String> {
+        self.bus.connect(ctx)?;
+        self.registry = ctx.get_service::<Registry>().cloned();
+        for topic in [
+            KeyDown::TOPIC,
+            KeyUp::TOPIC,
+            PauseChanged::TOPIC,
+            SessionReset::TOPIC,
+            ProgressReset::TOPIC,
+            EntityTransform::TOPIC,
+            Damage::TOPIC,
+            Defeated::TOPIC,
+            Reward::TOPIC,
+            Loaded::TOPIC,
+            Unloaded::TOPIC,
+            "core/tick",
+        ] {
+            ctx.subscribe(topic);
+        }
+        Ok(())
+    }
+}
+
+/// The counts in `gameplay/defeated`'s rewards object.
+fn rewards(json: &str) -> BTreeMap<String, u32> {
+    serde_json::from_str(json).unwrap_or_default()
+}
+
+impl Handler for Will {
+    fn handle(&mut self, envelope: &Envelope) {
+        if let Some(dt) = read_tick_dt(envelope) {
+            self.tick(dt);
+            return;
+        }
+        let payload = envelope.payload.as_slice();
+        let sender = envelope.sender.as_str();
+        match envelope.topic.as_str() {
+            KeyDown::TOPIC => {
+                if let Ok(key) = KeyDown::decode(payload) {
+                    self.key_down(key.key);
+                }
+            }
+            KeyUp::TOPIC => {
+                if let Ok(key) = KeyUp::decode(payload) {
+                    self.key_up(key.key);
+                }
+            }
+            PauseChanged::TOPIC if sender == crate::session::NAME => {
+                if let Ok(pause) = PauseChanged::decode(payload) {
+                    self.paused = pause.paused;
+                    if pause.paused {
+                        self.held = HeldKeys::default();
+                    }
+                }
+            }
+            SessionReset::TOPIC if sender == crate::session::NAME => {
+                self.combat.new_session();
+                self.paused = false;
+            }
+            ProgressReset::TOPIC if sender == crate::session::NAME => {
+                self.combat.restore(Progress::default());
+                self.save_progress();
+            }
+            EntityTransform::TOPIC if sender == "game-core" => {
+                if let Ok(transform) = EntityTransform::decode(payload) {
+                    if transform.entity_id == WILL_ENTITY_ID {
+                        self.combat.update_position(transform.x, transform.y);
+                    }
+                }
+            }
+            Damage::TOPIC if sender == "gameplay" => {
+                if let Ok(damage) = Damage::decode(payload) {
+                    if damage.target == WILL_ENTITY_ID && self.in_world {
+                        self.damaged(damage);
+                    }
+                }
+            }
+            Defeated::TOPIC if sender == "gameplay" => {
+                if let Ok(defeated) = Defeated::decode(payload) {
+                    for (kind, amount) in rewards(defeated.rewards) {
+                        self.grant(&kind, amount);
+                    }
+                }
+            }
+            Reward::TOPIC if self.in_world => {
+                if let Ok(reward) = Reward::decode(payload) {
+                    self.grant(reward.kind, reward.amount);
+                }
+            }
+            Loaded::TOPIC if sender == "area" => {
+                if let Ok(loaded) = Loaded::decode(payload) {
+                    self.enter_area((loaded.spawn_x, loaded.spawn_y));
+                }
+            }
+            Unloaded::TOPIC if sender == "area" => self.leave_area(),
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defeat_rewards_read_counts_and_ignore_anything_else() {
+        let counts = rewards(r#"{"coins": 2, "experience": 1}"#);
+        assert_eq!(counts["coins"], 2);
+        assert_eq!(counts["experience"], 1);
+        assert!(rewards("not json").is_empty());
+        assert!(rewards(r#"{"coins": -1}"#).is_empty());
+    }
+}

@@ -1,0 +1,209 @@
+{
+  "api": 1,
+  "title": "Overgrown Ruins",
+  "order": 2,
+  "description": "Broken stone where slimes hunt anything that moves.",
+  "map": {
+    "tmx": "ruins.tmx",
+    "tilesets": {
+      "grass": {
+        "image": "assets:third-party/cainos-pixel-art-top-down-basic/upstream/Texture/TX Tileset Grass.png"
+      }
+    }
+  },
+  "spawn": [464, 464],
+  "camera": {"viewport": [800, 600], "zoom": 1, "smoothing": 5},
+  "sprites": {
+    "rock-cluster": {"image": "rock-cluster.png"},
+    "boulder": {"image": "boulder.png"},
+    "slime1-idle": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime1_idle",
+      "animation": "down"
+    },
+    "slime1-walk": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime1_walk",
+      "animation": "down"
+    },
+    "slime1-attack": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime1_attack",
+      "animation": "down"
+    },
+    "slime1-hurt": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime1_hurt",
+      "animation": "down"
+    },
+    "slime1-death": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime1_death",
+      "animation": "down"
+    },
+    "slime2-idle": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime2_idle",
+      "animation": "down"
+    },
+    "slime2-walk": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime2_walk",
+      "animation": "down"
+    },
+    "slime2-attack": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime2_attack",
+      "animation": "down"
+    },
+    "slime2-hurt": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime2_hurt",
+      "animation": "down"
+    },
+    "slime2-death": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime2_death",
+      "animation": "down"
+    },
+    "slime3-idle": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime3_idle",
+      "animation": "down"
+    },
+    "slime3-walk": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime3_walk",
+      "animation": "down"
+    },
+    "slime3-attack": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime3_attack",
+      "animation": "down"
+    },
+    "slime3-hurt": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime3_hurt",
+      "animation": "down"
+    },
+    "slime3-death": {
+      "pack": "assets:third-party/craftpix-slime-mobs/pack.json",
+      "asset": "slime3_death",
+      "animation": "down"
+    }
+  },
+  "prefabs": {
+    "rock-cluster": {"sprite": "rock-cluster", "draw": [96, 96], "collider": [34, 28]},
+    "boulder": {"sprite": "boulder", "draw": [76, 68], "collider": [28, 20]},
+    "slime1": {
+      "sprite": "slime1-idle",
+      "draw": [96, 96],
+      "collider": [27, 21],
+      "body": "frictionless",
+      "states": {
+        "idle": "slime1-idle",
+        "walk": "slime1-walk",
+        "attack": "slime1-attack",
+        "hurt": "slime1-hurt",
+        "death": "slime1-death"
+      },
+      "actor": {
+        "health": 2,
+        "half": [27, 21],
+        "rewards": {"experience": 1},
+        "hurt": 0.4,
+        "death": 0.8,
+        "chase": {"speed": 72, "awareness": 360},
+        "melee": {
+          "range": 62,
+          "hit_range": 72,
+          "duration": 0.8,
+          "impact": 0.55,
+          "cooldown": 0.7,
+          "damage": 1
+        }
+      }
+    },
+    "slime2": {
+      "sprite": "slime2-idle",
+      "draw": [96, 96],
+      "collider": [27, 21],
+      "body": "frictionless",
+      "states": {
+        "idle": "slime2-idle",
+        "walk": "slime2-walk",
+        "attack": "slime2-attack",
+        "hurt": "slime2-hurt",
+        "death": "slime2-death"
+      },
+      "actor": {
+        "health": 2,
+        "half": [27, 21],
+        "rewards": {"experience": 1},
+        "hurt": 0.4,
+        "death": 0.8,
+        "chase": {"speed": 72, "awareness": 360},
+        "melee": {
+          "range": 62,
+          "hit_range": 72,
+          "duration": 0.88,
+          "impact": 0.55,
+          "cooldown": 0.7,
+          "damage": 1
+        }
+      }
+    },
+    "slime3": {
+      "sprite": "slime3-idle",
+      "draw": [96, 96],
+      "collider": [27, 21],
+      "body": "frictionless",
+      "states": {
+        "idle": "slime3-idle",
+        "walk": "slime3-walk",
+        "attack": "slime3-attack",
+        "hurt": "slime3-hurt",
+        "death": "slime3-death"
+      },
+      "actor": {
+        "health": 2,
+        "half": [27, 21],
+        "rewards": {"experience": 1},
+        "hurt": 0.4,
+        "death": 0.8,
+        "chase": {"speed": 72, "awareness": 360},
+        "melee": {
+          "range": 62,
+          "hit_range": 72,
+          "duration": 0.72,
+          "impact": 0.55,
+          "cooldown": 0.7,
+          "damage": 1
+        }
+      }
+    }
+  },
+  "entities": [
+    {"prefab": "rock-cluster", "at": [128, 128]},
+    {"prefab": "boulder", "at": [320, 144]},
+    {"prefab": "rock-cluster", "at": [576, 128]},
+    {"prefab": "boulder", "at": [832, 160]},
+    {"prefab": "boulder", "at": [160, 320]},
+    {"prefab": "rock-cluster", "at": [368, 288]},
+    {"prefab": "rock-cluster", "at": [672, 304]},
+    {"prefab": "boulder", "at": [880, 336]},
+    {"prefab": "rock-cluster", "at": [144, 544]},
+    {"prefab": "boulder", "at": [368, 528]},
+    {"prefab": "rock-cluster", "at": [672, 512]},
+    {"prefab": "boulder", "at": [880, 576]},
+    {"prefab": "boulder", "at": [192, 768]},
+    {"prefab": "rock-cluster", "at": [480, 800]},
+    {"prefab": "boulder", "at": [800, 800]},
+    {"prefab": "slime1", "at": [480, 288], "name": "slime-1"},
+    {"prefab": "slime2", "at": [480, 576], "name": "slime-2"},
+    {"prefab": "slime3", "at": [240, 528], "name": "slime-3"},
+    {"prefab": "slime1", "at": [800, 512], "name": "slime-4"},
+    {"prefab": "slime2", "at": [640, 752], "name": "slime-5"},
+    {"prefab": "slime3", "at": [416, 720], "name": "slime-6"}
+  ]
+}
