@@ -1,0 +1,165 @@
+{
+  "api": 1,
+  "title": "White Harbour",
+  "order": 3,
+  "description": "A quiet coastal town of robots and visiting spirits.",
+  "map": {
+    "tmx": "white-harbour.tmx",
+    "tilesets": {
+      "white_harbour": {
+        "image": "assets:robot_game_assets/biomes/white_harbour/white_harbour_tiles.png",
+        "extrude": [64, 2]
+      }
+    }
+  },
+  "spawn": [464, 464],
+  "camera": {"viewport": [800, 600], "zoom": 1, "smoothing": 5},
+  "sprites": {
+    "house_1": {"image": "assets:robot_game_assets/biomes/white_harbour/props/house_1.png"},
+    "house_2": {"image": "assets:robot_game_assets/biomes/white_harbour/props/house_2.png"},
+    "house_3": {"image": "assets:robot_game_assets/biomes/white_harbour/props/house_3.png"},
+    "tree_1": {"image": "assets:robot_game_assets/biomes/white_harbour/props/tree_1.png"},
+    "tree_2": {"image": "assets:robot_game_assets/biomes/white_harbour/props/tree_2.png"},
+    "lighthouse_1": {"image": "assets:robot_game_assets/biomes/white_harbour/props/lighthouse_1.png"},
+    "pier_1": {"image": "assets:robot_game_assets/biomes/white_harbour/props/pier_1.png"},
+    "boat_1": {"image": "assets:robot_game_assets/biomes/white_harbour/props/boat_1.png"},
+    "decor_1": {"image": "assets:robot_game_assets/biomes/white_harbour/props/decor_1.png"},
+    "rubble_1": {"image": "assets:robot_game_assets/biomes/white_harbour/props/rubble_1.png"},
+    "spawn-pad": {"image": "assets:robot_game_assets/biomes/shared/spawn_pad_anim.png", "frames": 4, "fps": 6},
+    "spawn-beam": {"image": "assets:robot_game_assets/biomes/shared/spawn_beam_anim.png", "frames": 4, "fps": 6},
+    "merchant": {
+      "sheet": "assets:robot_game_assets/characters/robot_npcs/npc_merchant.json",
+      "animation": "idle_down",
+      "feet": [48, 64]
+    },
+    "gardener": {
+      "sheet": "assets:robot_game_assets/characters/robot_npcs/npc_gardener.json",
+      "animation": "idle_left",
+      "feet": [48, 64]
+    },
+    "radio": {
+      "sheet": "assets:robot_game_assets/characters/robot_npcs/npc_radio.json",
+      "animation": "idle_down",
+      "feet": [48, 64]
+    },
+    "scrap": {
+      "sheet": "assets:robot_game_assets/characters/robot_npcs/npc_scrap.json",
+      "animation": "idle_right",
+      "feet": [48, 64]
+    },
+    "spirit-elder": {
+      "sheet": "assets:robot_game_assets/characters/spirits/spirit_elder.json",
+      "animation": "idle_down",
+      "feet": [48, 64]
+    },
+    "spirit-child": {
+      "sheet": "assets:robot_game_assets/characters/spirits/spirit_child.json",
+      "animation": "idle_left",
+      "feet": [48, 64]
+    },
+    "spirit-fox": {
+      "sheet": "assets:robot_game_assets/characters/spirits/spirit_fox.json",
+      "animation": "idle_right",
+      "feet": [48, 64]
+    },
+    "spirit-deer": {
+      "sheet": "assets:robot_game_assets/characters/spirits/spirit_deer.json",
+      "animation": "idle_right",
+      "feet": [48, 64]
+    },
+    "spirit-partridge": {
+      "sheet": "assets:robot_game_assets/characters/spirits/spirit_partridge.json",
+      "animation": "idle_down",
+      "feet": [48, 64]
+    },
+    "spirit-hare": {
+      "sheet": "assets:robot_game_assets/characters/spirits/spirit_hare.json",
+      "animation": "idle_down",
+      "feet": [48, 64]
+    }
+  },
+  "prefabs": {
+    "house_1": {"sprite": "house_1", "draw": [196, 152]},
+    "house_2": {"sprite": "house_2", "draw": [164, 136]},
+    "house_3": {"sprite": "house_3", "draw": [212, 160]},
+    "tree_1": {"sprite": "tree_1", "draw": [112, 140]},
+    "tree_2": {"sprite": "tree_2", "draw": [100, 132]},
+    "lighthouse_1": {"sprite": "lighthouse_1", "draw": [204, 380]},
+    "pier_1": {"sprite": "pier_1", "draw": [84, 264]},
+    "boat_1": {"sprite": "boat_1", "draw": [132, 96]},
+    "decor_1": {"sprite": "decor_1", "draw": [36, 44]},
+    "rubble_1": {"sprite": "rubble_1", "draw": [40, 36]},
+    "wall": {"collider": [16, 16]},
+    "spawn-pad": {"sprite": "spawn-pad", "interact": true},
+    "spawn-beam": {"sprite": "spawn-beam"},
+    "merchant": {"sprite": "merchant", "collider": [18, 16], "interact": true},
+    "gardener": {"sprite": "gardener", "collider": [18, 16], "interact": true},
+    "radio": {"sprite": "radio", "collider": [18, 16], "interact": true},
+    "scrap": {"sprite": "scrap", "collider": [18, 16], "interact": true},
+    "spirit-elder": {"sprite": "spirit-elder"},
+    "spirit-child": {"sprite": "spirit-child"},
+    "spirit-fox": {"sprite": "spirit-fox"},
+    "spirit-deer": {"sprite": "spirit-deer"},
+    "spirit-partridge": {"sprite": "spirit-partridge"},
+    "spirit-hare": {"sprite": "spirit-hare"}
+  },
+  "entities": [
+    {"prefab": "wall", "at": [1344.0, 544.0], "collider": [192.0, 32.0]},
+    {"prefab": "wall", "at": [1312.0, 608.0], "collider": [224.0, 32.0]},
+    {"prefab": "wall", "at": [1280.0, 672.0], "collider": [256.0, 32.0]},
+    {"prefab": "wall", "at": [1248.0, 736.0], "collider": [288.0, 32.0]},
+    {"prefab": "wall", "at": [1216.0, 800.0], "collider": [320.0, 32.0]},
+    {"prefab": "wall", "at": [1184.0, 864.0], "collider": [352.0, 32.0]},
+    {"prefab": "wall", "at": [768.0, 928.0], "collider": [768.0, 32.0]},
+    {"prefab": "wall", "at": [768.0, 992.0], "collider": [768.0, 32.0]},
+    {"prefab": "wall", "at": [768.0, 1056.0], "collider": [768.0, 32.0]},
+    {"prefab": "wall", "at": [768.0, 1120.0], "collider": [768.0, 32.0]},
+    {"prefab": "wall", "at": [768.0, -16.0], "collider": [768.0, 16.0]},
+    {"prefab": "wall", "at": [-16.0, 576.0], "collider": [16.0, 576.0]},
+    {"prefab": "wall", "at": [1552.0, 576.0], "collider": [16.0, 576.0]},
+    {"prefab": "spawn-pad", "at": [900.0, 476.0], "name": "spawn-pad"},
+    {"prefab": "spawn-beam", "at": [900.0, 372.0], "name": "spawn-beam"},
+    {"prefab": "wall", "at": [300, 228], "collider": [88, 22]},
+    {"prefab": "house_1", "at": [302.0, 190.0]},
+    {"prefab": "wall", "at": [600, 228], "collider": [96, 22]},
+    {"prefab": "house_3", "at": [602.0, 186.0]},
+    {"prefab": "wall", "at": [900, 278], "collider": [72, 22]},
+    {"prefab": "house_2", "at": [902.0, 248.0]},
+    {"prefab": "wall", "at": [1250, 396], "collider": [44, 24]},
+    {"prefab": "lighthouse_1", "at": [1252.0, 274.0]},
+    {"prefab": "wall", "at": [100, 290], "collider": [14, 10]},
+    {"prefab": "tree_1", "at": [100.0, 250.0]},
+    {"prefab": "wall", "at": [120, 550], "collider": [14, 10]},
+    {"prefab": "tree_2", "at": [122.0, 510.0]},
+    {"prefab": "wall", "at": [1100, 170], "collider": [14, 10]},
+    {"prefab": "tree_1", "at": [1100.0, 130.0]},
+    {"prefab": "wall", "at": [1450, 190], "collider": [14, 10]},
+    {"prefab": "tree_2", "at": [1452.0, 150.0]},
+    {"prefab": "wall", "at": [820, 610], "collider": [14, 10]},
+    {"prefab": "tree_1", "at": [820.0, 570.0]},
+    {"prefab": "wall", "at": [280, 294], "collider": [10, 6]},
+    {"prefab": "decor_1", "at": [282.0, 282.0]},
+    {"prefab": "wall", "at": [690, 294], "collider": [10, 6]},
+    {"prefab": "decor_1", "at": [692.0, 282.0]},
+    {"prefab": "wall", "at": [280, 634], "collider": [10, 6]},
+    {"prefab": "decor_1", "at": [282.0, 622.0]},
+    {"prefab": "wall", "at": [690, 634], "collider": [10, 6]},
+    {"prefab": "decor_1", "at": [692.0, 622.0]},
+    {"prefab": "rubble_1", "at": [180.0, 718.0]},
+    {"prefab": "rubble_1", "at": [210.0, 738.0]},
+    {"prefab": "rubble_1", "at": [1000.0, 718.0]},
+    {"prefab": "pier_1", "at": [482.0, 1012.0]},
+    {"prefab": "boat_1", "at": [602.0, 1012.0]},
+    {"prefab": "boat_1", "at": [1352.0, 732.0]},
+    {"prefab": "merchant", "at": [360, 360], "name": "merchant"},
+    {"prefab": "gardener", "at": [640, 560], "name": "gardener"},
+    {"prefab": "radio", "at": [1150, 470], "name": "radio"},
+    {"prefab": "scrap", "at": [250, 760], "name": "scrap"},
+    {"prefab": "spirit-elder", "at": [900, 440], "name": "spirit-elder"},
+    {"prefab": "spirit-child", "at": [980, 520], "name": "spirit-child"},
+    {"prefab": "spirit-fox", "at": [760, 800], "name": "spirit-fox"},
+    {"prefab": "spirit-deer", "at": [120, 860], "name": "spirit-deer"},
+    {"prefab": "spirit-partridge", "at": [1000, 260], "name": "spirit-partridge"},
+    {"prefab": "spirit-hare", "at": [560, 760], "name": "spirit-hare"}
+  ]
+}

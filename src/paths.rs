@@ -1,15 +1,17 @@
-//! Resolves `extensions_dir` against wherever this binary actually is, so
-//! the same exe behaves identically whether it's the one `cargo build`
-//! just produced in `target/{debug,release}/` (dev) or the one `cargo
-//! xtask dist` copied into `dist/` (shipped): a shipped build has a dedicated
-//! `extensions/` scan root next to the exe; a dev build doesn't (extensions
-//! live in the separate `extensions/` workspace next door, two directories
-//! up from `target/{debug,release}/`), so we fall back to that known dev-tree
-//! layout when the shipped root isn't there. `saves_dir`
-//! needs no equivalent here -- `bones_kernel::Kernel`'s own default already
-//! resolves a relative path against the exe's directory the same way.
+//! Where the game's content is: `areas/` and `assets/` next to the exe in a
+//! shipped build (`cargo xtask dist`), and the repository's own folders in
+//! a dev build run from `target/`. Saves need no equivalent:
+//! `bones_kernel::Kernel` resolves its relative saves folder against the
+//! exe's directory itself.
 
 use std::path::{Path, PathBuf};
+
+/// The two content folders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Content {
+    pub areas: PathBuf,
+    pub assets: PathBuf,
+}
 
 fn exe_dir() -> PathBuf {
     std::env::current_exe()
@@ -18,42 +20,23 @@ fn exe_dir() -> PathBuf {
         .expect("running executable has a parent directory")
 }
 
-/// Points `kernel` at this build's extensions. A shipped build scans its
-/// `extensions/` folder. The dev tree is Cargo's output directory, whose
-/// `deps/` holds a second copy of every `.wasm`; bones scans recursively, so
-/// there each top-level component is cataloged by name instead.
-pub fn with_extensions(kernel: bones_kernel::Kernel) -> bones_kernel::Kernel {
-    match resolve_extensions_dir(&exe_dir()) {
-        Extensions::Shipped(dir) => kernel.extensions_dir(dir),
-        Extensions::Dev(dir) => catalog_dir(kernel, &dir),
-    }
+/// This build's content folders.
+pub fn content() -> Content {
+    resolve(&exe_dir(), Path::new(env!("CARGO_MANIFEST_DIR")))
 }
 
-/// Catalogs every `<name>.wasm` directly inside `dir`, not its subfolders.
-pub fn catalog_dir(mut kernel: bones_kernel::Kernel, dir: &Path) -> bones_kernel::Kernel {
-    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
-    for path in entries.map(|entry| entry.path()) {
-        if path.extension().is_some_and(|ext| ext == "wasm") {
-            if let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) {
-                kernel = kernel.catalog_extension(name.to_owned(), path.clone());
-            }
-        }
+/// A shipped build has `areas/` beside the exe; anything else is the dev
+/// tree, whose content lives at the repository root.
+fn resolve(exe_dir: &Path, repository: &Path) -> Content {
+    let root = if exe_dir.join("areas").is_dir() {
+        exe_dir
+    } else {
+        repository
+    };
+    Content {
+        areas: root.join("areas"),
+        assets: root.join("assets"),
     }
-    kernel
-}
-
-#[derive(Debug, PartialEq)]
-enum Extensions {
-    Shipped(PathBuf),
-    Dev(PathBuf),
-}
-
-fn resolve_extensions_dir(exe_dir: &Path) -> Extensions {
-    let shipped_extensions = exe_dir.join("extensions");
-    if shipped_extensions.is_dir() {
-        return Extensions::Shipped(shipped_extensions);
-    }
-    Extensions::Dev(exe_dir.join("../../extensions/target/wasm32-wasip2/release"))
 }
 
 #[cfg(test)]
@@ -61,18 +44,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shipped_discovery_is_confined_to_the_extensions_root() {
-        let root =
-            std::env::temp_dir().join(format!("artificial-will-paths-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("extensions/core")).unwrap();
-        std::fs::create_dir_all(root.join("saves")).unwrap();
+    fn a_shipped_build_reads_beside_the_exe_and_a_dev_build_the_repository() {
+        let shipped = tempfile_dir("shipped");
+        std::fs::create_dir_all(shipped.join("areas")).unwrap();
+        let repository = Path::new("/repo");
+        assert_eq!(resolve(&shipped, repository).areas, shipped.join("areas"));
+        assert_eq!(resolve(&shipped, repository).assets, shipped.join("assets"));
+        let dev = tempfile_dir("dev");
+        assert_eq!(resolve(&dev, repository).areas, repository.join("areas"));
+        let _ = std::fs::remove_dir_all(shipped);
+        let _ = std::fs::remove_dir_all(dev);
+    }
 
-        assert_eq!(
-            resolve_extensions_dir(&root),
-            Extensions::Shipped(root.join("extensions"))
-        );
-
-        std::fs::remove_dir_all(root).unwrap();
+    fn tempfile_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "artificial-will-paths-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 }

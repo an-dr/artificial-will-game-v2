@@ -15,9 +15,28 @@ path = "src/main.rs"
 
 [dependencies]
 # The whole engine is one crate (bones ADR-030). Default features bring the
-# presentation stack, audio, and game-core; `wasm` hosts our extensions, and
-# `devtools` lets BONES_DEVTOOLS_PORT open the inspection channel.
-bones-kernel = { path = "vendor/bones/crates/bones-kernel", features = ["wasm", "devtools", "game-ui"] }
+# presentation stack, audio, and game-core; `game-ui` draws the menus and
+# HUD, `area-scripts` loads areas as data with their Luau scripts (and
+# brings the gameplay kit), and `devtools` lets BONES_DEVTOOLS_PORT open the
+# inspection channel.
+bones-kernel = { path = "vendor/bones/crates/bones-kernel", features = ["devtools", "game-ui", "area-scripts"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
-[dev-dependencies]
-game-messages = { path = "extensions/game-messages" }
+# C and C++ dependencies built from source (SDL3, Luau) pick a cmake or cc
+# build type from these values; at the dev defaults Windows links the debug
+# CRT into them while rustc links the release one, the mismatch behind
+# `LNK4098: defaultlib 'MSVCRTD' conflicts`. bones' own workspace sets the
+# same for SDL; its profiles do not reach this workspace, so they are
+# repeated here.
+[profile.dev.package.sdl3-sys]
+opt-level = 2
+debug = false
+
+[profile.dev.package.sdl3-image-sys]
+opt-level = 2
+debug = false
+
+[profile.dev.package.mlua-sys]
+opt-level = 2
+debug = false
