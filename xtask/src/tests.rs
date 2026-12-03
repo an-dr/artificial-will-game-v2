@@ -1,39 +1,29 @@
 use super::*;
-use serde_json::json;
 
 #[test]
-fn dist_group_accepts_the_two_shipped_directories() {
-    for group in ["core", "levels"] {
-        let package = json!({
-            "metadata": {
-                "artificial-will": {
-                    "dist-group": group
-                }
-            }
-        });
-        assert_eq!(dist_group(&package, "example"), Ok(group));
-    }
+fn copy_tree_copies_nested_files() {
+    let base = std::env::temp_dir().join(format!("xtask-copy-tree-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let from = base.join("from");
+    std::fs::create_dir_all(from.join("inner")).unwrap();
+    std::fs::write(from.join("top.txt"), "top").unwrap();
+    std::fs::write(from.join("inner/deep.txt"), "deep").unwrap();
+
+    copy_tree(&from, &base.join("to")).unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(base.join("to/top.txt")).unwrap(),
+        "top"
+    );
+    assert_eq!(
+        std::fs::read_to_string(base.join("to/inner/deep.txt")).unwrap(),
+        "deep"
+    );
+    let _ = std::fs::remove_dir_all(base);
 }
 
 #[test]
-fn dist_group_rejects_missing_metadata() {
-    assert_eq!(
-        dist_group(&json!({}), "example"),
-        Err("extension package example has no dist-group".to_owned())
-    );
-}
-
-#[test]
-fn dist_group_rejects_unknown_directories() {
-    let package = json!({
-        "metadata": {
-            "artificial-will": {
-                "dist-group": "extensions"
-            }
-        }
-    });
-    assert_eq!(
-        dist_group(&package, "example"),
-        Err("extension package example has unknown dist-group extensions".to_owned())
-    );
+fn copy_tree_reports_a_missing_source() {
+    let missing = std::env::temp_dir().join("xtask-copy-tree-missing-source");
+    assert!(copy_tree(&missing, &missing.with_extension("out")).is_err());
 }
