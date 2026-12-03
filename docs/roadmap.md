@@ -1,6 +1,6 @@
 # Roadmap: native core, data-driven levels
 
-Where the architecture goes after the bones 6 migration. [architecture.md](architecture.md) describes the game as it is; this page describes the change still to make, in steps that can each land on their own.
+The architecture change after the bones 6 migration, in steps that each landed on their own. [architecture.md](architecture.md) describes the game as it is now; all six steps are done.
 
 ## Two goals
 
@@ -9,14 +9,14 @@ This game is built to improve bones at the same time. Every capability that is n
 - **Generic parts go into bones:** UI, input routing, the gameplay kit's reusable behaviours, the area loader, and area scripting. They are written as bones modules or bones features, each with a bones ADR, typed messages in `wire-format.json` with conformance vectors, tests, docs, and a bones changelog entry. They contain no game-specific code.
 - **The game keeps only its content:** screen documents, the meaning of its actions, maps, entity configuration, and rules that only this game has.
 - **Native modules need no bones changes to register.** bones exports the `Module` trait and `Kernel::module` (bones ADR-017), the same path the stock renderer and UI use. A module is still developed inside bones when it is meant for bones.
-- **Bones work stays vendored until upstreaming is decided.** It lives on the vendored bones branch `feature/game-ui` and in this repository's history. Nothing goes upstream before the project owner decides.
+- **Bones work lands in bones.** It is developed on a bones branch inside `vendor/bones` and merged into bones `main` through a pull request; `vendor/bones` then points at bones `main`.
 - **Aim at industry practice.** Each bones capability is designed against how established engines solve the same problem, and the design records that comparison.
 
-## Today
+## Before
 
-Everything that is game logic is a WASM extension: `menu`, `will`, and one extension per level. The native binary only composes bones modules (window, renderer, audio, game-core). Each level is a program that embeds its own map and contains its own enemy behaviour, so behaviour such as pursuing, attacking slimes lives in level code.
+Everything that was game logic was a WASM extension: `menu`, `will`, and one extension per level. The native binary only composed bones modules (window, renderer, audio, game-core). Each level was a program that embedded its own map and contained its own enemy behaviour, so behaviour such as pursuing, attacking slimes lived in level code.
 
-That was the natural shape on bones 4, where extensions were the way to add behaviour. bones 6 lets the application own its executable (bones ADR-055) and treats extensions as optional (bones ADR-040). So the always-present parts no longer need to be extensions.
+That was the natural shape on bones 4, where extensions were the way to add behaviour. bones 6 lets the application own its executable (bones ADR-055) and treats extensions as optional (bones ADR-040). So the always-present parts no longer needed to be extensions.
 
 ## Target
 
@@ -38,7 +38,7 @@ flowchart LR
 | Part | Lives as | Persists across areas |
 | --- | --- | --- |
 | Session and flow: start, pause, area changes, game over, save | native | yes |
-| UI: menus, HUD, dialogs, running [game-ui](../vendor/bones/crates/bones-kernel/bones-module-game-ui/README.md) | native bones module (done) | yes |
+| UI: menus, HUD, dialogs, running [game-ui](../vendor/bones/crates/bones-kernel/bones-module-game-engine/ui/README.md) | native bones module (done) | yes |
 | Will's rules, stats, and progression | native | yes |
 | Will's body: sprite and collider | spawned into each area by the core | no |
 | Gameplay kit: enemy behaviours, pickups, pushables, damage | native, configured by area data | — |
@@ -65,7 +65,7 @@ For this project, that means:
 
 Each step leaves the game playable and has its own Spec flow.
 
-1. **Native UI module in bones.** Done: `bones-module-game-ui` is a native module in the vendored bones, behind the kernel's `game-ui` feature, registered in `src/main.rs` ([architecture](architecture.md#game-ui)).
+1. **Native UI module in bones.** Done: `bones-game-engine-ui` is a native module in the vendored bones, behind the kernel's `game-ui` feature, registered in `src/main.rs` ([architecture](architecture.md#game-ui)).
    - Screens form a stack by layer; input goes to the top screen that has a button or a Back action.
    - Owners use typed `game-ui/show`, `hide`, `set`, and `action`; only documents and list values are JSON. The module removes an extension's screens when it stops.
    - A theme-only document, shown under a name, is the owner's shared theme; other documents name it with `extends`.
@@ -73,30 +73,27 @@ Each step leaves the game playable and has its own Spec flow.
    - The UI keeps the canvas's scale and fills the window, so text no longer stretches on another aspect ratio.
    - Without a window it still takes input and publishes `game-ui/frame`, so headless tests drive the menus.
    - Left open: images in documents, fonts beyond the embedded one, and text rasterised at the window's scale.
-2. **Native session and Will.** Move the menu's flow and Will's rules into native modules. The session owns the extension manager and loads only areas. Will's stats survive area changes; its body is spawned per area. Done when level changes no longer load or unload `will`.
-3. **Gameplay kit.** Move the slime behaviour, pushable boxes, coin rewards, and damage into native behaviours configured by parameters. The reusable behaviours go into bones; anything specific to this game stays here. Done when level two's slimes are configured, not coded.
-4. **Data-driven areas.** Define the area format (the TMX map plus an entity and config file), add a native area loader to bones, and convert the three levels. Done when level one and White Harbour ship without code.
-5. **Area scripts.** Choose WASM or Luau for area-specific behaviour and define the small, stable area API that scripts use: spawn, despawn, rewards, transitions, UI requests. Done when one area uses a script for something the kit does not cover.
-6. **Upstream.** When the project owner decides, land the vendored bones work in bones and point `vendor/bones` at a bones release again. Earlier steps can be upstreamed one at a time.
+2. **Native session and Will.** Done: `src/session.rs` and `src/will.rs` are native modules. The session loads only areas, through the area module; Will's stats live for the run and its body is spawned when an area loads. No WASM extension is left, so the game links no WASM runtime.
+3. **Gameplay kit.** Done: `bones-game-engine-gameplay` (bones ADR-057) gives entities health, rewards, chasing, and a wind-up melee attack from configuration. The ruins' slimes and the grass field's boxes are configured in their `area.json`.
+4. **Data-driven areas.** Done: `bones-game-engine-area` (bones ADR-058) loads area folders: a Tiled map, sprites, prefabs, and placed entities in `area.json`. The three levels are `areas/grass-field`, `areas/ruins`, and `areas/white-harbour`; the game's sprite-sheet reader moved into the module as `area::sheet`.
+5. **Area scripts.** Done: an area's optional `init.lua` runs on the bones Lua host while the area is loaded. The area API is the versioned `area/*` topics: spawn, despawn, rewards, transitions, interactions, and defeats; UI goes through game-ui. White Harbour's script runs dialogues, a one-time reward, and the trip to the ruins.
+6. **Upstream.** Done: steps 1–5 and the game engine composition (bones ADR-059) landed in bones `main` through bones pull request #11, and `vendor/bones` points at it.
 
 Step 2 needs 1; 4 needs 3; 5 needs 4; step 6 can follow any step.
 
-## Open decisions
+## Decisions
 
-These are the project owner's to make. Each should be settled before the step that depends on it.
+| Decision | Chosen |
+| --- | --- |
+| Hot reload for core parts | Given up for the session and Will, which are native. Areas and their scripts are read again each time they are entered. |
+| What an area can contain | Data plus an optional script, which may show game-ui screens |
+| Area script language | Luau, on the bones 6 Lua host |
+| Third-party areas | In scope: `area.json` declares the area API version it needs, and a shipped build reads `areas/` beside the executable |
+| Cross-session progression | In scope: Will saves coins and experience; Settings → Reset progress clears them |
+| When to upstream | Once the game had proven every step: all at once, through bones pull request #11 |
 
-| Decision | Options | Needed by |
-| --- | --- | --- |
-| When to upstream | After each step, or once several bones capabilities are proven by the game | step 6 |
-| Hot reload for core parts | Accept losing it for menu and Will (areas keep it), or keep a dev-only WASM build of them | step 2 |
-| What an area can contain | Data only, or data plus scripts that may also request UI (shops, dialogue) | step 4 |
-| Area script language | WASM (any language, compiled) or Luau (bones 6 `lua` guests: text, hot-reloaded, the Roblox model) | step 5 |
-| Third-party areas | Ship areas as separate files without rebuilding the game, which needs a stable, versioned area API | step 5 |
-| Cross-session progression | Stays out of scope, or becomes possible once Will's state is native | step 2 |
-
-## What carries over
+## What carried over
 
 - The game-ui document model, the screen documents, and their tests.
-- The game's message types in `game-messages`, as the bus contract between core and areas.
-- The asset layout and `game-assets` packs, and the TMX maps.
+- The asset layout, the third-party pack manifests, and the TMX maps.
 - The `game-ui/frame` topic as the way tests and agents read the screen.

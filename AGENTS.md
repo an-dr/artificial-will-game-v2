@@ -27,7 +27,7 @@ This repo is a from-scratch reimplementation ("v2") of
 2D game about a robot named Will overcoming obstacles. The original is a
 C++/SDL2/EnTT engine; v2 is built on [bones](https://github.com/an-dr/bones)
 instead — a native engine core (windows, input, rendering, audio, a message
-bus) with game behavior shipped as WASM extensions.
+bus) composed with bones modules into one native executable.
 
 ## Conventions
 
@@ -41,37 +41,35 @@ bus) with game behavior shipped as WASM extensions.
   bumped submodule pointer in v2 is a separate, deliberate commit.
 - The game (`Cargo.toml` + `src/` at repo root, package `game`, binary
   `artificial-will`) embeds the bones kernel as one path dependency,
-  `bones-kernel` (features `wasm`, `devtools`) — the
+  `bones-kernel` (features `devtools`, `game-ui`, `area-scripts`) — the
   `vendor/bones/examples/embedding/custom-engine` pattern — rather than
   running the stock `bones` binary + `bones.toml`. Its `[workspace]` must
   `exclude = ["vendor/bones"]`: `vendor/bones/crates/bones-messages`
   self-isolates as its own workspace (built for host and WASM guests), and
   Cargo treats an un-excluded ancestor workspace as a conflict ("multiple
   workspace roots found").
-- Game logic lives under `extensions/` as WASM components built on
-  `bones-messages` with its `guest` feature
-  (`vendor/bones/crates/bones-messages`), all members of one separate Cargo
-  workspace (`extensions/Cargo.toml`, target `wasm32-wasip2`) so every
-  extension's `.wasm` lands in one predictable directory. Prefer the typed
-  `bones_messages::guest::bus::publish(&msg)` / `bus::subscribe::<M>()` over
-  raw topic strings.
+- Game logic is native: the session and Will are bones modules in `src/`,
+  composed in `src/main.rs`. Areas are data folders in `areas/` read by the
+  bones area module, with an optional Luau `init.lua` that may use only the
+  versioned area API (`area/*`) and game-ui. Behaviour an area cannot
+  configure goes into the bones gameplay kit when it is generic, or into
+  the area's script when it is not.
 - Game UI (menus, HUD) is written as JSON screen documents shown through the
   bones `game-ui` module over `game-ui/*`, never as hand-placed draw calls and
   never with bones' egui widgets, which are for application UI
   ([docs/architecture.md](docs/architecture.md#game-ui); format in
-  [the module README](vendor/bones/crates/bones-kernel/bones-module-game-ui/README.md)).
+  [the module README](vendor/bones/crates/bones-kernel/bones-module-game-engine/ui/README.md)).
 - Decisions are recorded by updating the architecture and design docs, not
   as ADRs.
 - Generic capabilities are built in the vendored bones, to bones' standards,
   not in this repository ([docs/roadmap.md](docs/roadmap.md)).
-- `vendor/bones` tracks its `feature/game-ui` branch (bones 6 plus the
-  game-ui module and a shareable draw-target) until that lands upstream.
-- The planned architecture change — native always-loaded core, data-driven
-  levels — is in [docs/roadmap.md](docs/roadmap.md).
+- `vendor/bones` tracks bones `main`; new bones work goes on a bones
+  branch and lands there through a bones pull request.
+- How the architecture reached this shape is in
+  [docs/roadmap.md](docs/roadmap.md).
 - No custom build scripts (PowerShell or otherwise) in this repo. Plain
-  `cargo build`/`cargo run` is enough for day-to-day iteration — builds the
-  game *and* extensions (root `build.rs` builds the `extensions/` workspace
-  as a side effect), no `dist/` needed. `cargo xtask dist` (a real Rust
+  `cargo build`/`cargo run` is enough for day-to-day iteration; a dev build
+  reads `areas/` and `assets/` from the repository, no `dist/` needed. `cargo xtask dist` (a real Rust
   program, `xtask/`) is only for when a standalone folder is actually
   needed — handing a build to someone, or testing the shipped-layout path
   resolution itself rather than the dev-tree fallback. Not a release/

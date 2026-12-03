@@ -1,169 +1,72 @@
 # Architecture
 
-Artificial Will v2 keeps the original game's level and character behavior
-while replacing its hand-rolled C++ engine with bones. Native modules own
-platform access and reusable 2D facilities; separate WASM components own the
-level and character rules.
+Artificial Will v2 keeps the original game's character and level feel while replacing its hand-rolled C++ engine with bones. The game is one native executable: bones modules own the platform, the simulation, the UI, the gameplay behaviours, and the area loader. The game adds two modules of its own, the session and Will, and its content: areas as data, screens as documents, and one area script.
 
-The planned move to a native always-loaded core with data-driven levels is in
-[roadmap.md](roadmap.md).
+[roadmap.md](roadmap.md) records how the game got here and what is left.
 
 ## System boundary
 
 ```mermaid
 flowchart LR
-    Platform["bones platform<br/>window + input + tick"] -->|"input/* + core/tick"| Menu
-    Platform -->|"input/* + core/tick"| Will
-    Menu["menu.wasm<br/>navigation + settings + sessions"] -->|"load / unload"| Manager["bones extension manager"]
-    Menu -->|"screen-space gfx + display"| Renderer
-    Menu -->|"pause / reset commands"| GameCore
-    Menu -->|"pause / session-reset signals"| Will
-    Manager --> Level["selected level.wasm<br/>TMX + entities + camera setup"]
-    Manager --> Will
-    Level["selected level.wasm<br/>TMX + entities + camera setup"] -->|"typed game-core operations"| GameCore
-    GameCore -->|"authoritative transforms + contacts"| Level
-    GameCore -->|"authoritative Will transform"| Will
-    Will["will.wasm<br/>character + combat + progression + HUD"] -->|"typed game-core operations"| GameCore
-    Will -->|"attack request"| Level
-    Level -->|"damage + hit + reward"| Will
-    Will -->|"defeat"| Menu
-    Will -->|"screen-space HUD"| Renderer
-    GameCore["bones game-core<br/>ECS + retro physics + tilemap + camera"] -->|"gfx batches"| Renderer
-    Renderer["bones renderer"] --> Window["SDL3 window"]
-    Platform --> Renderer
+    Session["session<br/>menus + flow + areas list"] -->|"area/load + unload"| Areas["bones area<br/>area folders"]
+    Session -->|"screens"| GameUi["bones game-ui"]
+    Will["Will<br/>body + stats + progression"] -->|"swings + target"| Gameplay["bones gameplay<br/>actors"]
+    Areas -->|"actors"| Gameplay
+    Areas -->|"map + entities"| GameCore["bones game-core"]
+    Gameplay -->|"damage + defeats"| Will
+    Script["area script (Luau)"] -.->|"area API"| Areas
+    Areas -->|"loaded / rewards / transition"| Will
 ```
 
-The root `game` binary embeds the bones runner, renderer, and game-core
-modules. It starts only `menu`; the menu is the sole authorized runtime
-extension controller and loads the selected level plus `will` after selection.
-Returning home unloads both and resets game-core, while Escape pauses the
-native simulation and Will's own behavior without destroying the session.
-Each gameplay component embeds its own TMX or image bytes, so runtime behavior
-does not depend on a working directory or loose asset paths.
+`src/main.rs` composes the kernel: the Lua host, the bones [game engine](../vendor/bones/crates/bones-kernel/bones-module-game-engine/README.md) (simulation, gameplay, areas, and screens, registered together with `.game_engine(...)`), then the session and Will. Nothing is loaded or unloaded when the player changes areas except the area itself.
 
-## Engine and game ownership
+- **Session** (`src/session.rs`) owns the menus, display preferences, pause, game over, and the flow between areas. It asks the area module for the list of areas, loads the one the player picks, and follows an area's `area/transition`. It is the only sender the area module accepts loads from.
+- **Will** (`src/will.rs`) owns the player. Its stats and progression live for the whole run; its body (sprite and collider) is spawned when an area reports `area/loaded` and is gone with the area. It turns keys into movement, swings (`gameplay/attack`), and interactions (`area/interact`), and applies damage and rewards.
+- **Areas** are folders in `areas/` read by the bones [area module](../vendor/bones/crates/bones-kernel/bones-module-game-engine/area/README.md): a Tiled map, sprites, prefabs, and placed entities in `area.json`, and an optional `init.lua`.
+- **Gameplay** is the bones [gameplay module](../vendor/bones/crates/bones-kernel/bones-module-game-engine/gameplay/README.md): boxes, slimes, and anything else that takes hits or attacks is an actor configured by its area.
 
-Bones owns entity storage, the retro physics world, tilemap rendering, sprite
-animation timing, scaled and mirrored presentation, and clamped smooth camera
-follow. The port added the generally reusable `SetSprite`, camera-smoothing,
-and four/eight-direction `ObjectFacing` capabilities to bones; presentation
-wire compatibility and behavior are documented in the engine's ADR-023.
+The session and Will talk to each other only through game messages (`src/messages.rs`): pause changes, session reset, defeat, and progress reset.
 
-Each level component owns its TMX, tileset, entities, camera setup, and target
-health through game-core operations. Level One preserves the original grass
-field and pushable boxes; boxes track their authoritative moved positions,
-break in one hit, and award deterministic coins. Level Two supplies mixed
-grass and broken-stone ruins, illustrated fixed rock obstacles, and
-idle-animated slime colliders. Slimes proactively pursue Will inside a bounded
-awareness radius, stop at melee range, and deal damage once at the strike point
-of a visible attack animation rather than on contact. Escaping the strike range
-or hurting the slime during wind-up cancels that impact; a cooldown separates
-attacks. Slimes take two hits and award XP only on death. Dead entities leave
-targeting, motion, and attack behavior before their idempotent game-core
-despawn is published.
+## Areas
 
-The `will` component owns character assets and spawning, held controls, the
-idle/walk/attack/hurt state machine, three session lives, damage invulnerability,
-coins, XP, derived level, and defeat signaling. It builds each melee request
-from game-core's latest authoritative Will transform; the active level selects
-at most one nearest target in the directional lane and confirms the result.
-Will shows a compact HUD as a game-ui screen bound to its stats. Damage alternates the character sprite's tint between red and
-white while knockback runs; enemy damage feedback stays within each enemy's
-own Hurt animation instead of adding detached world-space markers. Its
-bindings are isolated from pure state modules, and it uses bones
-`ObjectFacing` in cardinal mode to preserve v1 presentation behavior.
-Switching animation or tint changes presentation in place and never replaces
-Will's transform or collider.
+An area needs no code unless it does something the data cannot say.
 
-The persistent `menu` component owns start, pause, settings, and level-selection
-screens as game-ui documents and gives their actions meaning; navigation
-state and the screen flow stay in the menu. It queries display modes from the native host,
-applies resolution and fullscreen changes through typed renderer messages,
-and stores a strict versioned preference record through bones persistence.
-It also consumes Will's authenticated defeat event, pauses the world behind a
-game-over screen, and waits for Enter. Returning to the main screen then uses
-the normal transactional session teardown: pause, unload Will and the level,
-and reset game-core.
+- **Grass Field** is the original meadow with three pushable boxes; each breaks in one hit and pays coins.
+- **Ruins** is broken stone with fixed rocks and six slimes. A slime chases Will inside its awareness radius, stops at melee range, and deals damage at the strike point of its attack animation; stepping away or hitting it during the wind-up cancels the strike. Slimes take two hits and give experience.
+- **White Harbour** is a peaceful town. Its script opens a dialogue when Will talks to a resident (E), pays him once when he first talks to the merchant, and sends him to the ruins from the spawn pad. It uses only the area API and game-ui screens.
+
+Area files are read on every load, so an edit to an area or its script shows the next time the area is entered, without rebuilding.
+
+The area API is versioned (`bones_messages::area::API_VERSION`); every `area.json` declares the version it needs. An area written for this API can be dropped into `areas/` of a shipped build, and it appears in level selection.
+
+## Will's rules
+
+- Three lives per session and a short invulnerability after damage, with knockback away from the attacker and a red-and-white tint while it runs.
+- A swing reaches 56 units ahead in the facing direction and strikes at most the nearest actor in that lane; the gameplay module resolves it.
+- Rewards are counts by kind. Will keeps `coins` and `experience`; every three experience is a level.
+- **Progression carries across sessions.** Coins and experience are saved through bones persistence as a strict versioned record and restored at start. Lives reset with every session. Settings → Reset progress clears the record.
+- The HUD is a game-ui screen bound to Will's stats, shown only while Will is in an area.
 
 ## Game UI
 
-Menus and the HUD are written as data, not drawing code, and run in the bones
-[game-ui module](../vendor/bones/crates/bones-kernel/bones-module-game-ui/README.md)
-that `src/main.rs` registers.
+Menus, the HUD, and area dialogues are JSON documents shown through the bones [game-ui module](../vendor/bones/crates/bones-kernel/bones-module-game-engine/ui/README.md).
 
-- **Screens are documents.** Each screen is a JSON document: a tree of
-  flexbox containers and widgets with a theme, values bound by name, and
-  actions as strings. The menu's screens extend `screens/theme.json`, which
-  it shows once as `theme`; Will's HUD is `screens/hud.json`.
-- **Owners talk to the module over the bus.** The menu and Will show
-  documents with `game-ui/show`, set the values they bind with
-  `game-ui/set`, and give meaning to the `game-ui/action` strings their
-  buttons send. They link no UI code.
-- **One owner for all screens.** The module stacks screens by layer, so the
-  menus cover the HUD, and gives keyboard, mouse, and gamepad input to the
-  top screen only. It removes an extension's screens when the extension stops.
-- **Drawn above the scene.** The module draws through the renderer's
-  shared draw-target. The UI keeps the logical canvas's scale and fills the
-  window.
-- **Readable without pixels.** Every change publishes the layout of all
-  screens on `game-ui/frame`, which end-to-end tests and agents read. The
-  module also runs headless.
+- The session's screens extend `screens/theme.json`, which it shows once as `theme`; Will's HUD is `screens/hud.json`; White Harbour's script builds its dialogue in Lua.
+- Owners show documents with `game-ui/show`, set values with `game-ui/set`, and give meaning to the `game-ui/action` strings buttons send. They link no UI code.
+- The module stacks screens by layer, gives input to the top screen, and publishes the layout on `game-ui/frame`, which end-to-end tests read.
 
-Why this shape:
+Why: bones' egui `ui` module is for application UI; game menus need focus navigation, gamepad input, and the game's own look. Screens as data can be written and checked by people and agents without drawing code.
 
-- Bones' own `ui` module is egui, built for application UI in the desktop's
-  look; game menus and HUDs need focus navigation, gamepad input, and a
-  game's own styling.
-- Screens written as data can be added and checked without drawing code,
-  by people and agents, the way established engines author game UI.
-- An earlier version compiled the UI into each extension as a library. Each
-  guest then kept its own fonts and atlases, layering was by convention, and
-  nothing arbitrated input, so the UI became one module.
-- The module is generic and lives in the vendored bones (`feature/game-ui`
-  branch), so the next bones game starts with it.
-
-Known limits: a key takes a few frames to change a screen (game-ui routes
-it, the owner acts, game-ui shows the next screen); images in documents are
-not drawn yet.
+Known limits: a key takes a few frames to change a screen; images in documents are not drawn yet.
 
 ## Fidelity to v1
 
-Level one is a 16×16 Tiled map using the original 64-pixel grass tiles and the
-same six non-default cells. Will and the three pushable boxes retain their
-original drawn sizes, hitboxes, and starting positions. Movement remains 160
-pixels per second on each axis without diagonal normalization.
+The Grass Field is the original 16×16 Tiled map with the original 64-pixel grass tiles and the same six non-default cells. Will and the three boxes keep their drawn sizes, hitboxes, and starting positions. Movement is 160 pixels per second on each axis without diagonal normalization. Will faces the dominant movement axis, mirrors the side sheet only when facing right, and uses five-frame 8 fps idle and walk animations; Space starts a two-frame attack, during which movement continues and facing freezes.
 
-Will chooses facing from the dominant movement axis, mirrors the side sheet
-only when facing right, and uses the original five-frame 8 fps idle/walk
-animations. Space starts the original two-frame visual attack on a press edge;
-movement continues and facing freezes until it finishes. Combat, lives,
-session progression, destructible rewards, hostile slime pursuit, and the HUD
-are deliberate v2 gameplay additions layered on that original presentation;
-audio, equipment, shops, randomized loot, ranged attacks, and persistent
-cross-session progression remain out of scope.
+Combat, lives, rewards, slimes, the HUD, progression, and White Harbour are v2 additions. Audio, equipment, shops, randomized loot, and ranged attacks are out of scope.
 
 ## Assets and packaging
 
-The repository-level `assets/` directory separates our art from licensed
-third-party packs. `assets/william/` holds Will's TV-robot sprite sheet (PNG
-plus its JSON frame description and the generator script) and `assets/box.png`
-is our own. Each third-party pack lives in
-`assets/third-party/<pack>/`: `upstream/` keeps the pack exactly as
-downloaded, and the sibling `pack.json` records its name, author, source, and
-license and gives every asset the game uses a stable id, with frame data for
-animated sheets. The `game-assets` crate embeds those manifests and only the
-files they name; levels ask it for assets by id, never by upstream path.
+`assets/` separates our art from licensed packs. `assets/william/` holds Will's sprite sheet, which `src/will/character.rs` embeds; `assets/box.png` and `assets/robot_game_assets/` are ours. Each third-party pack lives in `assets/third-party/<pack>/`: `upstream/` is the pack as downloaded, and `pack.json` records its author, source, and license and names the assets the game uses with frame data. Areas name assets as `assets:<path>`, or by pack and id.
 
-Sheets are read by the `sprite-sheet` crate, which parses the frame
-description and cuts each animation into the single-row strip bones can play.
-It is shaped to move into `vendor/bones/shared/` once bones draws source
-rectangles itself; `TECHDEBT.md` records that upgrade.
-
-`cargo build` also builds the WASM workspace. `cargo xtask dist` selects the
-workspace's current `cdylib` targets and validated distribution groups from
-Cargo metadata. It produces the executable with
-`extensions/core/menu.wasm`, `extensions/core/will.wasm`,
-`extensions/levels/level_one.wasm`, and
-`extensions/levels/level_two.wasm`, preventing removed, stale, or ungrouped
-artifacts from leaking into a distribution or unrelated executable
-directories from entering extension discovery.
+Screen documents are compiled into the executable. Areas and assets are read at run time: from the repository in a dev build, and from the folders beside the executable in a build made by `cargo xtask dist`, which copies `areas/` and `assets/` next to it.
