@@ -172,6 +172,7 @@ checksum = "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da"
 name = "bones-game-engine-area"
 version = "6.0.0"
 dependencies = [
+ "bones-game-engine-components",
  "bones-kernel-infra",
  "bones-messages",
  "bones-module-lua",
@@ -181,14 +182,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "bones-game-engine-components"
+version = "6.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bones-game-engine-core"
 version = "6.0.0"
 dependencies = [
+ "bones-game-engine-components",
  "bones-kernel-infra",
  "bones-messages",
  "glam",
  "hecs",
  "rapier2d",
+ "serde",
+ "serde_json",
  "tiled",
 ]
 
@@ -198,12 +210,15 @@ version = "6.0.0"
 dependencies = [
  "bones-kernel-infra",
  "bones-messages",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "bones-game-engine-gameplay"
 version = "6.0.0"
 dependencies = [
+ "bones-game-engine-components",
  "bones-kernel-infra",
  "bones-messages",
  "serde",
@@ -293,6 +308,7 @@ dependencies = [
  "bones-game-engine-input",
  "bones-game-engine-ui",
  "bones-kernel-infra",
+ "serde",
 ]
 
 [[package]]
