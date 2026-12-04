@@ -1,38 +1,34 @@
 //! The session: the menu flow and the game's lifecycle as a native module.
-//! It shows the menus through game-ui, starts and ends sessions, loads
-//! areas through the area module (it is the area module's controller),
-//! pauses the world, and keeps the display preferences.
+//! It moves the game between states on bones' state stack, which pauses the
+//! world under the menus, shows each state's menu through game-ui, loads
+//! areas through the area module (it controls both), and keeps the display
+//! preferences.
 
 mod display_preferences;
-mod menu_state;
 mod resolution_options;
-mod screen;
 mod screens;
 
 use bones_kernel::bus::{Envelope, Handler, Module, ModuleContext, Registry};
 use bones_kernel::display::DisplayInfo;
 use bones_kernel::exit::ExitRequest;
 use bones_kernel::messages::actions::Pressed;
-use bones_kernel::messages::area::{Load, Transition, Unload};
+use bones_kernel::messages::area::{ClearFlags, Load, Transition, Unload};
 use bones_kernel::messages::game_core::{EntityOp, EntityOpMessage};
 use bones_kernel::messages::game_ui::{Action, Hide, Set, Show, Value};
-use bones_kernel::messages::gameplay::Pause;
 use bones_kernel::messages::gfx::SetDisplay;
 use bones_kernel::messages::persistence::{Save, ENDPOINT as PERSISTENCE};
+use bones_kernel::messages::states::{Changed, Pop, Push, Reset};
 use bones_kernel::messages::{DecodeMessage, Message};
 use bones_kernel::read_tick_dt;
 use serde::Deserialize;
 
 use crate::bus::Publisher;
-use crate::messages::{
-    ContinueSaved, PauseChanged, PlayerDefeated, ProgressReset, SavedPlace, SessionReset,
-};
+use crate::messages::{ContinueSaved, PlayerDefeated, ProgressReset, SavedPlace, SessionReset};
 use display_preferences::DisplayPreferences;
-use menu_state::{MenuState, SessionRequest};
 use resolution_options::normalize_resolutions;
-use screen::Screen;
 use screens::{
-    area_records, document, resolution_records, MenuAction, SCREEN, THEME, THEME_SCREEN,
+    area_records, document, pauses, resolution_records, MenuAction, GAME_OVER_STATE, LEVELS_STATE,
+    PAUSE_STATE, PLAY_STATE, SCREEN, SETTINGS_STATE, START_STATE, THEME, THEME_SCREEN,
 };
 
 /// The session's name on the bus: the owner of the menu screens and the
@@ -62,14 +58,15 @@ pub struct Session {
     exit: Option<ExitRequest>,
     display: DisplayInfo,
     started: bool,
-    menu: MenuState,
+    /// The state stack as bones last reported it, one name per line.
+    states: String,
     preferences: DisplayPreferences,
     resolutions: Vec<(u32, u32)>,
     areas: Vec<AreaEntry>,
     /// Will's saved area, which Continue loads.
     saved_area: Option<String>,
-    /// The screen game-ui shows for the menu; `None` while nothing is shown.
-    shown: Option<Screen>,
+    /// The document game-ui shows for the menu; `None` while nothing is shown.
+    shown: Option<&'static str>,
     /// The values last sent; `None` before the first screen.
     bound: Option<Bound>,
 }
@@ -83,7 +80,7 @@ impl Session {
             exit: None,
             display: DisplayInfo::default(),
             started: false,
-            menu: MenuState::default(),
+            states: String::new(),
             preferences,
             resolutions: vec![(preferences.width, preferences.height)],
             areas: Vec::new(),
@@ -114,6 +111,35 @@ impl Session {
             screen: THEME_SCREEN,
             document: THEME,
         });
+        self.reset(START_STATE);
+    }
+
+    /// The state on top.
+    fn state(&self) -> &str {
+        self.states.lines().last().unwrap_or("")
+    }
+
+    /// Whether a session runs, under whatever is open over it.
+    fn in_session(&self) -> bool {
+        self.states.lines().any(|state| state == PLAY_STATE)
+    }
+
+    fn push(&self, state: &str) {
+        self.bus.publish(&Push {
+            pauses: pauses(state),
+            name: state,
+        });
+    }
+
+    fn pop(&self, state: &str) {
+        self.bus.publish(&Pop { name: state });
+    }
+
+    fn reset(&self, state: &str) {
+        self.bus.publish(&Reset {
+            pauses: pauses(state),
+            name: state,
+        });
     }
 
     fn refresh_areas(&mut self) {
@@ -137,41 +163,31 @@ impl Session {
         });
     }
 
-    fn set_paused(&self, paused: bool) {
-        self.bus.publish(&PauseChanged { paused });
-        self.bus
-            .publish(&EntityOpMessage(EntityOp::SetPaused { paused }));
-        self.bus.publish(&Pause { paused });
-    }
-
     /// Ends whatever runs and clears the world.
     fn clear_world(&self) {
         self.bus.publish(&Unload);
         self.bus.publish(&EntityOpMessage(EntityOp::Reset));
     }
 
-    fn apply(&self, request: SessionRequest) {
-        self.set_paused(true);
+    /// Starts a new session in `area`, replacing any current one.
+    fn start_session(&self, area: &str) {
+        self.reset(PLAY_STATE);
         self.clear_world();
-        if let SessionRequest::Start(area) = request {
-            self.bus.publish(&SessionReset);
-            self.bus.publish(&Load { area: &area });
-            self.set_paused(false);
-        }
+        self.bus.publish(&SessionReset);
+        self.bus.publish(&Load { area });
     }
 
-    /// Brings game-ui in line with the menu: the current screen's document,
-    /// and the values it binds when they changed. Nothing shows in gameplay.
+    /// Brings game-ui in line with the state on top: its document, and the
+    /// values it binds when they changed. Nothing shows in gameplay.
     fn sync_screen(&mut self) {
-        let screen = self.menu.screen();
-        let Some(doc) = document(screen) else {
+        let Some(doc) = document(self.state()) else {
             if self.shown.take().is_some() {
                 self.bus.publish(&Hide { screen: SCREEN });
             }
             return;
         };
         let bound = Bound {
-            backdrop: self.menu.active_area().is_none(),
+            backdrop: !self.in_session(),
             fullscreen: if self.preferences.fullscreen {
                 "On"
             } else {
@@ -199,12 +215,12 @@ impl Session {
         if changed(|a, b| a.areas == b.areas) {
             self.set_value("levels.areas", Value::List(&bound.areas));
         }
-        if self.shown != Some(screen) {
+        if self.shown != Some(doc) {
             self.bus.publish(&Show {
                 screen: SCREEN,
                 document: doc,
             });
-            self.shown = Some(screen);
+            self.shown = Some(doc);
         }
     }
 
@@ -226,13 +242,11 @@ impl Session {
     }
 
     fn activate(&mut self, action: MenuAction) {
-        let screen = self.menu.screen();
         match action {
             MenuAction::Continue => {
                 if let Some(area) = self.continue_area() {
                     self.bus.publish(&ContinueSaved);
-                    let request = self.menu.select_area(&area);
-                    self.apply(request);
+                    self.start_session(&area);
                 }
             }
             MenuAction::Quit => {
@@ -242,32 +256,26 @@ impl Session {
             }
             MenuAction::Start | MenuAction::Levels => {
                 self.refresh_areas();
-                self.menu.open_level_selection();
+                self.push(LEVELS_STATE);
             }
-            MenuAction::Settings => {
-                self.menu.open_settings();
-            }
+            MenuAction::Settings => self.push(SETTINGS_STATE),
             MenuAction::Area(index) => {
                 if let Some(area) = self.areas.get(index) {
-                    let request = self.menu.select_area(&area.name.clone());
-                    self.apply(request);
+                    self.start_session(&area.name);
                 }
-            }
-            MenuAction::Back if screen == Screen::Settings => {
-                self.menu.close_settings();
             }
             MenuAction::Back => {
-                self.menu.cancel_level_selection();
-            }
-            MenuAction::Resume => {
-                if self.menu.resume() {
-                    self.set_paused(false);
+                let state = self.state();
+                if state == LEVELS_STATE || state == SETTINGS_STATE {
+                    self.pop(state);
                 }
             }
+            MenuAction::Resume => self.pop(PAUSE_STATE),
             MenuAction::MainMenu => {
-                if let Some(request) = self.menu.return_to_start() {
-                    self.apply(request);
+                if self.in_session() {
+                    self.clear_world();
                 }
+                self.reset(START_STATE);
             }
             MenuAction::Fullscreen => {
                 self.preferences.fullscreen = !self.preferences.fullscreen;
@@ -282,7 +290,10 @@ impl Session {
                     self.save_display();
                 }
             }
-            MenuAction::ResetProgress => self.bus.publish(&ProgressReset),
+            MenuAction::ResetProgress => {
+                self.bus.publish(&ProgressReset);
+                self.bus.publish(&ClearFlags);
+            }
         }
     }
 
@@ -292,7 +303,7 @@ impl Session {
         if self.areas.iter().all(|entry| entry.name != area) {
             self.refresh_areas();
         }
-        if self.areas.iter().any(|entry| entry.name == area) && self.menu.travel(area) {
+        if self.areas.iter().any(|entry| entry.name == area) && self.state() == PLAY_STATE {
             self.bus.publish(&Load { area });
         }
     }
@@ -323,6 +334,7 @@ impl Module for Session {
         for topic in [
             Action::TOPIC,
             Pressed::TOPIC,
+            Changed::TOPIC,
             PlayerDefeated::TOPIC,
             SavedPlace::TOPIC,
             Transition::TOPIC,
@@ -354,8 +366,13 @@ impl Handler for Session {
             Pressed::TOPIC if sender == "actions" => {
                 let pause =
                     Pressed::decode(payload).is_ok_and(|p| p.action == crate::controls::PAUSE);
-                if pause && self.menu.pause() {
-                    self.set_paused(true);
+                if pause && self.state() == PLAY_STATE {
+                    self.push(PAUSE_STATE);
+                }
+            }
+            Changed::TOPIC if sender == "states" => {
+                if let Ok(changed) = Changed::decode(payload) {
+                    self.states = changed.stack.to_string();
                 }
             }
             SavedPlace::TOPIC if sender == crate::will::NAME => {
@@ -364,8 +381,8 @@ impl Handler for Session {
                 }
             }
             PlayerDefeated::TOPIC if sender == crate::will::NAME => {
-                if self.menu.show_game_over() {
-                    self.set_paused(true);
+                if self.state() == PLAY_STATE {
+                    self.push(GAME_OVER_STATE);
                 }
             }
             Transition::TOPIC => {

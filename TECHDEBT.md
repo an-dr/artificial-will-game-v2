@@ -10,14 +10,6 @@ Known compromises, why each was made, and the change that removes it.
 
 **Remove when:** bones now insets every source rectangle and rounds sprite corners to whole pixels (bones ADR-060). Once a screenshot of White Harbour at a fractional window scale shows no seams without extrusion, drop `extrude` from `area.json` and the `.tmx` attributes.
 
-## Progress reset keeps area flags
-
-**Where:** `ProgressReset` in `src/will.rs`; the area module's saved flags.
-
-**What:** Settings → Reset progress clears Will's coins, experience, and saved place, but each area keeps its flags, so the White Harbour merchant does not pay again after a reset.
-
-**Clean fix (bones upgrade):** an `area/clear-flags` message the session sends with a reset, clearing every area's flags.
-
 ## Sprite sheets in other layouts are still cut
 
 **Where:** `SpriteSheet::cut_strip` and `shift_feet_to` in `area::sheet`.

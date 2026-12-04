@@ -4,16 +4,17 @@
 use std::sync::{Arc, Mutex};
 
 use bones_kernel::bus::{Endpoint, Envelope};
-use bones_kernel::messages::area::{Interact, Loaded, Reward, Unloaded};
+use bones_kernel::messages::area::{ClearFlags, Interact, Loaded, Reward, Unloaded};
 use bones_kernel::messages::game_core::{Collision, EntityOp, EntityOpMessage, EntityTransform};
 use bones_kernel::messages::game_ui::{Frame as GameUiFrame, Hide as GameUiHide};
 use bones_kernel::messages::gameplay::{Attack, Damage, Defeated, Direction, Hit};
 use bones_kernel::messages::gfx::DrawSprite;
 use bones_kernel::messages::input::{KeyDown, KeyUp};
 use bones_kernel::messages::renderer::LogicalCanvas;
+use bones_kernel::messages::states::{Changed, PAUSE_WORLD};
 use bones_kernel::messages::{DecodeMessage, EncodeMessage, Message};
 
-use crate::messages::{PauseChanged, PlayerDefeated, WILL_ENTITY_ID};
+use crate::messages::{PlayerDefeated, WILL_ENTITY_ID};
 
 /// The area module's first entity id: each area's placements count up from it.
 const FIRST_AREA_ENTITY: u32 = 100_000;
@@ -63,6 +64,7 @@ impl Game {
             "gameplay/*",
             "effects/*",
             "area/*",
+            "states/*",
         ] {
             spy.subscribe(topic);
         }
@@ -446,9 +448,9 @@ fn swings_rewards_damage_and_game_over_flow_through_the_kit() {
     game.pump(8);
     assert_eq!(game.heard::<PlayerDefeated>("will").len(), 1);
     assert!(game
-        .heard::<PauseChanged>("session")
+        .heard::<Changed>("states")
         .iter()
-        .any(|payload| PauseChanged::decode(payload).unwrap().paused));
+        .any(|payload| Changed::decode(payload).unwrap().paused & PAUSE_WORLD != 0));
     let game_over = game.screen("session");
     assert!(
         game_over.contains("button \"PRESS ENTER TO MAIN MENU\" [action=main-menu] focused"),
@@ -603,6 +605,10 @@ fn progression_carries_across_sessions_until_reset() {
     assert!(
         !game.screen("session").contains("button \"Continue\""),
         "a reset forgets the saved place"
+    );
+    assert!(
+        !game.heard::<ClearFlags>("session").is_empty(),
+        "and the areas' flags"
     );
     game.enter_area(0);
     assert!(game.hud().contains("\"COINS 0\""), "{}", game.hud());

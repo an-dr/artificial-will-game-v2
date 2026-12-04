@@ -3,7 +3,7 @@ use bones_kernel::game_ui::{parse_document, Document, Record, Ui, Value};
 use super::*;
 
 /// A screen's document with the theme applied, as the module resolves `extends`.
-fn resolved(screen: Screen) -> Document {
+fn resolved(screen: &str) -> Document {
     let mut doc = parse_document(document(screen).expect("a visible screen has a document"))
         .expect("menu screen documents are valid");
     assert_eq!(doc.extends.as_deref(), Some(THEME_SCREEN), "{screen:?}");
@@ -23,15 +23,15 @@ fn records(json: &str) -> Vec<Record> {
         .collect()
 }
 
-const VISIBLE: [Screen; 5] = [
-    Screen::Start,
-    Screen::LevelSelection,
-    Screen::Pause,
-    Screen::Settings,
-    Screen::GameOver,
+const VISIBLE: [&str; 5] = [
+    START_STATE,
+    LEVELS_STATE,
+    PAUSE_STATE,
+    SETTINGS_STATE,
+    GAME_OVER_STATE,
 ];
 
-fn ui_for(screen: Screen) -> Ui {
+fn ui_for(screen: &str) -> Ui {
     let mut ui = Ui::new(resolved(screen));
     ui.set("menu.backdrop", true);
     ui.set("menu.continue", false);
@@ -62,17 +62,17 @@ fn every_screen_loads_without_diagnostics() {
         let problems = ui_for(screen).diagnostics();
         assert!(problems.is_empty(), "{screen:?}: {problems:?}");
     }
-    assert!(document(Screen::Gameplay).is_none());
+    assert!(document(PLAY_STATE).is_none());
 }
 
 #[test]
 fn every_screen_has_its_buttons_inside_the_canvas() {
     for (screen, expected) in [
-        (Screen::Start, 3),
-        (Screen::LevelSelection, 4),
-        (Screen::Pause, 5),
-        (Screen::Settings, 5),
-        (Screen::GameOver, 1),
+        (START_STATE, 3),
+        (LEVELS_STATE, 4),
+        (PAUSE_STATE, 5),
+        (SETTINGS_STATE, 5),
+        (GAME_OVER_STATE, 1),
     ] {
         let dump = ui_for(screen).layout_dump(960, 540);
         let found = buttons(&dump);
@@ -110,11 +110,11 @@ fn every_button_action_is_understood() {
 #[test]
 fn escape_maps_to_each_screens_way_back() {
     for (screen, back) in [
-        (Screen::Start, None),
-        (Screen::LevelSelection, Some("back")),
-        (Screen::Pause, Some("resume")),
-        (Screen::Settings, Some("back")),
-        (Screen::GameOver, None),
+        (START_STATE, None),
+        (LEVELS_STATE, Some("back")),
+        (PAUSE_STATE, Some("resume")),
+        (SETTINGS_STATE, Some("back")),
+        (GAME_OVER_STATE, None),
     ] {
         assert_eq!(resolved(screen).back.as_deref(), back, "{screen:?}");
     }
@@ -122,7 +122,7 @@ fn escape_maps_to_each_screens_way_back() {
 
 #[test]
 fn settings_marks_the_current_resolution_and_sends_its_index() {
-    let mut ui = ui_for(Screen::Settings);
+    let mut ui = ui_for(SETTINGS_STATE);
     let dump = ui.layout_dump(960, 540);
     assert!(
         dump.contains(r#""800 x 600  <" [action=resolution:0]"#),
@@ -154,7 +154,7 @@ fn actions_parse_and_reject_unknown_strings() {
 
 #[test]
 fn the_level_list_shows_every_area_title_and_sends_its_index() {
-    let dump = ui_for(Screen::LevelSelection).layout_dump(960, 540);
+    let dump = ui_for(LEVELS_STATE).layout_dump(960, 540);
     assert!(dump.contains(r#""Grass Field" [action=area:0]"#), "{dump}");
     assert!(
         dump.contains(r#""White Harbour" [action=area:2]"#),

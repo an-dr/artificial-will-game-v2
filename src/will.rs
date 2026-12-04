@@ -28,9 +28,10 @@ use bones_kernel::read_tick_dt;
 
 use crate::bus::Publisher;
 use crate::controls;
+use bones_kernel::messages::states::{Changed, PAUSE_WORLD};
+
 use crate::messages::{
-    ContinueSaved, PauseChanged, PlayerDefeated, ProgressReset, SavedPlace, SessionReset,
-    WILL_ENTITY_ID,
+    ContinueSaved, PlayerDefeated, ProgressReset, SavedPlace, SessionReset, WILL_ENTITY_ID,
 };
 use combat_state::{CombatState, DamageOutcome, Progress, Stats};
 use damage_reaction::DamageReaction;
@@ -411,7 +412,7 @@ impl Module for Will {
         for topic in [
             Pressed::TOPIC,
             Released::TOPIC,
-            PauseChanged::TOPIC,
+            Changed::TOPIC,
             SessionReset::TOPIC,
             ProgressReset::TOPIC,
             EntityTransform::TOPIC,
@@ -501,10 +502,10 @@ impl Handler for Will {
                     self.released(released.action);
                 }
             }
-            PauseChanged::TOPIC if sender == crate::session::NAME => {
-                if let Ok(pause) = PauseChanged::decode(payload) {
-                    self.paused = pause.paused;
-                    if pause.paused {
+            Changed::TOPIC if sender == "states" => {
+                if let Ok(changed) = Changed::decode(payload) {
+                    let paused = changed.paused & PAUSE_WORLD != 0;
+                    if paused != std::mem::replace(&mut self.paused, paused) && paused {
                         self.save_place();
                         self.held = HeldKeys::default();
                         self.running = false;
@@ -514,10 +515,7 @@ impl Handler for Will {
                     }
                 }
             }
-            SessionReset::TOPIC if sender == crate::session::NAME => {
-                self.combat.new_session();
-                self.paused = false;
-            }
+            SessionReset::TOPIC if sender == crate::session::NAME => self.combat.new_session(),
             ProgressReset::TOPIC if sender == crate::session::NAME => {
                 self.combat.restore(Progress::default());
                 self.place = None;

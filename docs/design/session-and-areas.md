@@ -4,17 +4,20 @@ How the menus, a play session, and areas fit together at run time. [architecture
 
 ## Ownership
 
-| Owner | Responsibility |
-| --- | --- |
-| session (native, `src/session.rs`) | Screen state, navigation, display preferences, the area list, pause, game over, loading areas, and following transitions |
-| Will (native, `src/will.rs`) | Will's body in each area, input, swings, interactions, damage, rewards, the HUD, and saved progression |
-| bones area module | Reading an area folder, its map and entities, its actors, and its script |
-| bones gameplay module | Actor behaviour: chasing, attacks, hits, defeats |
-| bones game-core | Simulation, rendering, pause, and world reset |
+| Owner                              | Responsibility                                                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| session (native, `src/session.rs`) | Moving between states, display preferences, the area list, loading areas, and following transitions    |
+| Will (native, `src/will.rs`)       | Will's body in each area, input, swings, interactions, damage, rewards, the HUD, and saved progression |
+| bones area module                  | Reading an area folder, its map and entities, its actors, and its script                               |
+| bones gameplay module              | Actor behaviour: chasing, attacks, hits, defeats                                                       |
+| bones state stack                  | The states the game is in and what they pause                                                          |
+| bones game-core                    | Simulation, rendering, and world reset                                                                 |
 
-Only the session may load or unload areas (`Areas::controller`).
+Only the session may load or unload areas (`Areas::controller`) and change states (`States::controller`).
 
-## Screens
+## States and screens
+
+The flow is a stack of states. The session pushes `settings` or `levels` over whatever is open and pops it to go back, so returning needs no memory of where it came from; starting a session or going home replaces the whole stack. Each state except `play` has a screen, and the session shows the top one's.
 
 ```mermaid
 stateDiagram-v2
@@ -34,17 +37,25 @@ stateDiagram-v2
     Settings --> Pause: Back from pause
 ```
 
+| State                | Pauses                                              |
+| -------------------- | --------------------------------------------------- |
+| `play`               | nothing                                             |
+| `pause`              | the world, effects, and sound                       |
+| `start`, `game-over` | the world; the last hit plays out under game over   |
+| `levels`, `settings` | the world, beside whatever the states under them do |
+
 Each screen is a game-ui document in `screens/`, extending `theme.json`. Level selection lists the areas the area module reports, in their `order`, as `levels.areas`; its buttons send `area:<index>`. Settings sends `fullscreen`, `resolution:<index>`, and `reset-progress`. Escape during gameplay, when no screen shows, is read by the session and opens pause.
 
 ## Session transitions
 
-- **Start** (from level selection): pause, unload the current area, reset game-core, publish `game/session-reset` (Will refills its lives), load the area, unpause.
+- **Start** (from level selection): reset the stack to `play`, unload the current area, reset game-core, publish `game/session-reset` (Will refills its lives), load the area.
 - **Area loaded:** Will spawns its body at the area's spawn point, names itself the gameplay target, and shows the HUD.
 - **Transition** (an area's `area/transition`): the session loads the named area while the session continues; lives, coins, and experience stay.
-- **Stop** (Main Menu, or Enter on game over): pause, unload the area, reset game-core. Will hides the HUD when the area unloads.
-- **Defeat:** Will publishes `game/player-defeated`; the session pauses behind the game-over screen without unloading, so the world stays visible.
+- **Stop** (Main Menu, or Enter on game over): unload the area, reset game-core, reset the stack to `start`. Will hides the HUD when the area unloads.
+- **Defeat:** Will publishes `game/player-defeated`; the session pushes `game-over` without unloading, so the world stays visible.
+- **Reset progress:** the session publishes `game/progress-reset` for Will and `area/clear-flags` for the areas.
 
-Pause publishes `game/pause-changed` for Will, `SetPaused` for game-core, and `gameplay/pause` for actors.
+The stack pauses game-core, gameplay, and effects itself; Will hears `states/changed` and, when the world pauses, saves its place and lets go of held keys.
 
 Holding Left Shift or the gamepad's left shoulder while moving makes Will run. The game supplies the run behavior; the engine invokes it from the player's named component.
 

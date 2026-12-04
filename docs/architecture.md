@@ -20,13 +20,13 @@ flowchart LR
 
 `src/main.rs` composes the kernel: the Lua host, the bones [game engine](../vendor/bones/crates/bones-kernel/bones-module-game-engine/README.md) (simulation, input actions, effects, gameplay, areas, and screens, registered together with `.game_engine(...)`), then the session and Will. Nothing is loaded or unloaded when the player changes areas except the area itself.
 
-- **Session** (`src/session.rs`) owns the menus, display preferences, pause, game over, and the flow between areas. It asks the area module for the list of areas, loads the one the player picks, and follows an area's `area/transition`. It is the only sender the area module accepts loads from.
+- **Session** (`src/session.rs`) owns the menus, display preferences, and the flow between areas. The flow is bones' state stack: `start`, `levels`, `play`, `pause`, `settings`, and `game-over`, each saying what it pauses (`src/session/screens.rs`); the session pushes and pops them and shows the top one's screen. It asks the area module for the list of areas, loads the one the player picks, and follows an area's `area/transition`. It is the only sender the area module accepts loads from.
 - **Will** (`src/will.rs`) owns the player. Its stats and progression live for the whole run; its body (sprite and collider) is spawned when an area reports `area/loaded` and is gone with the area. It turns actions into movement, swings (`gameplay/attack`), and interactions (`area/interact`), applies damage and rewards, and shows hits, defeats, and area entries with shake, sparks, a damage flash, and a fade. The flash is a game-defined effect registered with the engine.
 - **Controls** (`src/controls.rs`) are the binding table for the bones input-actions part: keys and gamepad inputs for `up`, `down`, `left`, `right`, `attack`, `interact`, `pause`, and `debug`. Will and the session hear `actions/pressed` and `actions/released`, never keys, so rebinding needs no code. `debug` (F3) toggles game-core's collider outlines.
 - **Areas** are folders in `areas/` read by the bones [area module](../vendor/bones/crates/bones-kernel/bones-module-game-engine/area/README.md): a Tiled map, sprites, prefabs, and placed entities in `area.json`, and an optional `init.lua`.
 - **Gameplay** is the bones [gameplay module](../vendor/bones/crates/bones-kernel/bones-module-game-engine/gameplay/README.md): boxes, slimes, and anything else that takes hits or attacks is an actor configured by its area.
 
-The session and Will talk to each other only through game messages (`src/messages.rs`): pause changes, session reset, defeat, progress reset, Will's saved area (`game/saved-place`), and Continue (`game/continue`).
+Will learns that the world is paused from `states/changed`. The session and Will otherwise talk to each other only through game messages (`src/messages.rs`): session reset, defeat, progress reset, Will's saved area (`game/saved-place`), and Continue (`game/continue`).
 
 ## Areas
 
@@ -47,7 +47,7 @@ The area API is versioned (`bones_messages::area::API_VERSION`); every `area.jso
 - Three lives per session and a short invulnerability after damage, with knockback away from the attacker and a red-and-white tint while it runs.
 - A swing reaches 56 units ahead in the facing direction and strikes at most the nearest actor in that lane; the gameplay module resolves it.
 - Rewards are counts by kind. Will keeps `coins` and `experience`; every three experience is a level.
-- **Progression carries across sessions.** Coins, experience, and where Will last stood are saved through bones persistence as a strict versioned record (`src/will/save_record.rs`, version 2; version 1 still loads) and restored at start. Will saves its place when it leaves an area and when the game pauses. While a saved area exists, the start screen offers **Continue**, which loads that area and puts Will back where it was. Lives reset with every session. Settings → Reset progress clears the record and the place, but not the areas' flags.
+- **Progression carries across sessions.** Coins, experience, and where Will last stood are saved through bones persistence as a strict versioned record (`src/will/save_record.rs`, version 2; version 1 still loads) and restored at start. Will saves its place when it leaves an area and when the game pauses. While a saved area exists, the start screen offers **Continue**, which loads that area and puts Will back where it was. Lives reset with every session. Settings → Reset progress clears the record, the place, and every area's flags (`area/clear-flags`).
 - The HUD is a game-ui screen bound to Will's stats, shown only while Will is in an area.
 
 ## Game UI
