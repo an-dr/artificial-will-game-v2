@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "sections": {
+    "workflow": {
+      "schemaVersion": 1,
+      "flow": "Vibe",
+      "phase": "HANDOVER",
+      "baseBranch": "main",
+      "baseCommit": "9ad63d447fb19d951c34f2315198841e644c9551",
+      "featureBranch": "feature/game-engine-extensibility",
+      "requirements": {
+        "goal": "Implement the game engine extensibility roadmap and its game integration",
+        "constraints": null,
+        "done": null,
+        "outOfScope": null
+      },
+      "currentIncrementId": null,
+      "commitBaseline": null,
+      "increments": [],
+      "requests": [],
+      "questions": [],
+      "approvals": [],
+      "history": [
+        {
+          "at": "2026-12-04T18:43:34.9873770Z",
+          "action": "start",
+          "detail": "Started Vibe workflow."
+        },
+        {
+          "at": "2026-12-04T18:44:02.1409620Z",
+          "action": "set-branch",
+          "detail": "Reassigned work branch None -> feature/game-engine-extensibility."
+        },
+        {
+          "at": "2026-12-04T18:44:23.5404100Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's next."
+        },
+        {
+          "at": "2026-12-04T19:45:15.8976560Z",
+          "action": "add-note",
+          "detail": "Notebook #1 (hypothesis)."
+        },
+        {
+          "at": "2026-12-04T19:47:19.7898260Z",
+          "action": "add-note",
+          "detail": "Notebook #2 (result)."
+        },
+        {
+          "at": "2026-12-04T20:16:29.5966290Z",
+          "action": "add-note",
+          "detail": "Notebook #3 (hypothesis)."
+        },
+        {
+          "at": "2026-12-04T20:16:41.8948160Z",
+          "action": "add-note",
+          "detail": "Notebook #4 (result)."
+        },
+        {
+          "at": "2026-12-04T20:38:11.3630580Z",
+          "action": "advance",
+          "detail": "Advanced from BUILD to VERIFY."
+        },
+        {
+          "at": "2026-12-04T20:38:12.2729410Z",
+          "action": "advance",
+          "detail": "Advanced from VERIFY to COMMIT."
+        },
+        {
+          "at": "2026-12-04T20:38:17.5534800Z",
+          "action": "return-to-build",
+          "detail": "Returned from COMMIT to BUILD."
+        },
+        {
+          "at": "2026-12-04T22:03:18.6461620Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's done."
+        },
+        {
+          "at": "2026-12-04T22:03:19.6188610Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's next."
+        },
+        {
+          "at": "2026-12-04T23:01:48.2217170Z",
+          "action": "advance",
+          "detail": "Advanced from BUILD to VERIFY."
+        },
+        {
+          "at": "2026-12-04T23:01:49.1265800Z",
+          "action": "advance",
+          "detail": "Advanced from VERIFY to COMMIT."
+        },
+        {
+          "at": "2026-12-04T23:01:49.8869720Z",
+          "action": "advance",
+          "detail": "Advanced from COMMIT to HANDOVER."
+        },
+        {
+          "at": "2026-12-04T23:03:30.5896430Z",
+          "action": "add-note",
+          "detail": "Notebook #5 (result)."
+        },
+        {
+          "at": "2026-12-04T23:03:31.5942350Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's done."
+        },
+        {
+          "at": "2026-12-04T23:03:32.3626340Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's next."
+        }
+      ],
+      "handoff": {
+        "next": [
+          "wait for the user to approve the result",
+          "on approval: approve result-approved, strip tmp files, workflow finish, DO-NOT-MERGE tip, push",
+          "integrate only when asked"
+        ],
+        "done": [
+          "A1–A5, B6–B8, C9–C10, D11–D17 implemented, documented, ADR-061 to 064",
+          "cargo xtask test passed; game 63 tests, fmt and clippy clean",
+          "history regrouped; game bumps repointed to the rewritten bones commits",
+          "partial branch review and change report in .tmp-ai-gen"
+        ]
+      },
+      "notebook": [
+        {
+          "number": 1,
+          "at": "2026-12-04T19:45:15.8975400Z",
+          "kind": "hypothesis",
+          "text": "The game remains compatible with named components, named events, and phase scheduling while its areas use only the existing actor data."
+        },
+        {
+          "number": 2,
+          "at": "2026-12-04T19:47:19.7894990Z",
+          "kind": "result",
+          "text": "The first full run failed merchant persistence because phase dispatch delivered an area load before the Lua host startup boundary. Area flag delivery now waits for the next before_tick; the focused merchant regression passes. Full suite requires rerun.",
+          "tests": 1,
+          "evidence": [
+            "cargo test the_merchant_pays_once_across_sessions"
+          ]
+        },
+        {
+          "number": 3,
+          "at": "2026-12-04T20:16:29.5964900Z",
+          "kind": "hypothesis",
+          "text": "The game remains playable with the registered dash, jump and run behaviors, masked jumping and the registered flash effect."
+        },
+        {
+          "number": 4,
+          "at": "2026-12-04T20:16:41.8947410Z",
+          "kind": "result",
+          "text": "All 72 game tests pass, including the dash, run and jump integration tests; captures of flash and jump were inspected. The remainder of the engine roadmap is still in progress.",
+          "tests": 3,
+          "evidence": [
+            "cargo test"
+          ]
+        },
+        {
+          "number": 5,
+          "at": "2026-12-04T23:03:30.5895960Z",
+          "kind": "result",
+          "text": "Game passes 63 end-to-end tests, fmt and clippy with the final bones; F4 inspector captured on an attacking slime"
+        }
+      ],
+      "finishedAt": null,
+      "createdAt": "2026-12-04T18:43:34.9458040Z",
+      "updatedAt": "2026-12-04T23:03:32.3626740Z"
+    }
+  }
+}
