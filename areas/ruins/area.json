@@ -202,7 +202,7 @@
     {"prefab": "slime1", "at": [480, 288], "name": "slime-1"},
     {"prefab": "slime2", "at": [480, 576], "name": "slime-2"},
     {"prefab": "slime3", "at": [240, 528], "name": "slime-3"},
-    {"prefab": "slime1", "at": [800, 512], "name": "slime-4"},
+    {"prefab": "slime1", "at": [800, 512], "name": "slime-4", "components": {"dash": {"speed": 230, "range": 170, "duration": 0.18, "cooldown": 2.5}}},
     {"prefab": "slime2", "at": [640, 752], "name": "slime-5"},
     {"prefab": "slime3", "at": [416, 720], "name": "slime-6"}
   ]

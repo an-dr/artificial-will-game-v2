@@ -8,6 +8,10 @@ pub const DOWN: &str = "down";
 pub const LEFT: &str = "left";
 pub const RIGHT: &str = "right";
 pub const ATTACK: &str = "attack";
+/// Held while running.
+pub const RUN: &str = "run";
+/// Starts a jump.
+pub const JUMP: &str = "jump";
 pub const INTERACT: &str = "interact";
 pub const PAUSE: &str = "pause";
 /// Toggles the collider outlines.
@@ -20,6 +24,8 @@ pub const BINDINGS: &str = r#"{
     "left": ["A", "Left", "pad:DPadLeft", "axis:LeftX:-"],
     "right": ["D", "Right", "pad:DPadRight", "axis:LeftX:+"],
     "attack": ["Space", "pad:West"],
+    "run": ["Left Shift", "pad:LeftShoulder"],
+    "jump": ["J", "pad:East"],
     "interact": ["E", "pad:South"],
     "pause": ["Escape", "pad:Start"],
     "debug": ["F3"]
@@ -41,6 +47,8 @@ mod tests {
             super::LEFT,
             super::RIGHT,
             super::ATTACK,
+            super::RUN,
+            super::JUMP,
             super::INTERACT,
             super::PAUSE,
             super::DEBUG,

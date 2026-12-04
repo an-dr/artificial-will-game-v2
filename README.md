@@ -37,6 +37,8 @@ Pick **Start** in the menu, then an area, to play. Once Will has been somewhere,
 
 - Mouse or arrow keys/WASD navigate menus; Enter or Space activates the selected item.
 - WASD, arrow keys, the D-pad, or the left stick move Will at 160 pixels per second on each axis.
+- Hold Left Shift or the gamepad's left shoulder while moving to run.
+- J or gamepad East (B) jumps.
 - Space or gamepad West (X) swings once in the facing direction and hits only the nearest box or slime in that lane.
 - E or gamepad South (A) talks to the resident Will faces, or uses the spawn pad.
 - Escape or Start pauses play; press it again to resume.
@@ -51,7 +53,7 @@ The bindings are one table in [src/controls.rs](src/controls.rs).
 - The Grass Field keeps the original grass map with pushable boxes; each box breaks in one hit and drops a fixed coin reward.
 - The Ruins are an overgrown ruin with broken-stone ground, rock obstacles, and six slimes. Slimes chase Will inside their awareness radius, stop short of contact, and deal damage only when their visible attack reaches its strike frame. The wind-up can be escaped or interrupted; touching a slime alone is harmless.
 - Slimes take two hits and give one XP each; every three XP raises Will's level. Coins, XP, and where Will stands are saved between runs; Settings → Reset progress clears them. Lives refill with every new session.
-- Hits shake the camera and throw sparks; each area opens out of black.
+- Hits shake the camera and throw sparks; damage to Will briefly flashes the screen white, and each area opens out of black.
 - White Harbour is a coastal town with no enemies: sand, a promenade plaza, sea, white houses, a lighthouse, a pier, and an animated spawn pad. Four robot residents (Merchant, Gardener, Radio, Scrap) stand in Will's way; six translucent spirit visitors, people and animals, let him walk through them. Talking to a resident opens a dialogue, the Merchant pays a first-time visitor once, ever, and the spawn pad carries Will to the Ruins.
 - Losing the last life pauses the world on a game-over screen; Enter returns to the main screen.
 

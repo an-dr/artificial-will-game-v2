@@ -9,8 +9,12 @@
 
 mod bus;
 mod controls;
+mod dash;
+mod flash;
+mod jump;
 mod messages;
 mod paths;
+mod run;
 mod session;
 mod will;
 
@@ -61,7 +65,11 @@ fn run() -> Result<(), String> {
 /// `--check-areas`: loads every area the way the game would, without a
 /// window, and prints each one's problem. Exits 1 when any area fails.
 fn check_areas(content: &paths::Content) -> i32 {
-    let results = Areas::new(&content.areas).assets(&content.assets).check();
+    let engine = game_engine();
+    let results = Areas::new(&content.areas)
+        .assets(&content.assets)
+        .components(engine.component_service())
+        .check();
     let mut failed = false;
     for (area, result) in &results {
         match result {
@@ -98,15 +106,21 @@ fn compose(kernel: bones_kernel::Kernel, content: &paths::Content) -> bones_kern
         .module(lua)
         // The simulation, gameplay behaviours, areas, and the screens the
         // session, Will, and area scripts show over game-ui/*.
-        .game_engine(
-            GameEngine::new()
-                .areas(areas)
-                .actions(controls::actions())
-                .effects()
-                .ui(),
-        )
+        .game_engine(game_engine().areas(areas).actions(controls::actions()).ui())
         .module(session::Session::new())
         .module(will::Will::new())
+}
+
+fn game_engine() -> GameEngine {
+    GameEngine::new()
+        .behaviour("dash", || Box::new(dash::Dash::default()))
+        .expect("dash is registered once")
+        .behaviour("run", || Box::new(run::Run::default()))
+        .expect("run is registered once")
+        .behaviour("jump", || Box::new(jump::Jump::default()))
+        .expect("jump is registered once")
+        .effect("flash", || Box::new(flash::Flash::default()))
+        .expect("flash is registered once")
 }
 
 /// The Lua host for area scripts: each area folder with an `init.lua` is a

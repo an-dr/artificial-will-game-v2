@@ -16,10 +16,12 @@ use std::collections::BTreeMap;
 use bones_kernel::bus::{Envelope, Handler, Module, ModuleContext, Registry};
 use bones_kernel::messages::actions::{Pressed, Released};
 use bones_kernel::messages::area::{Interact, Loaded, Reward, Unloaded};
-use bones_kernel::messages::effects::{Fade, Particles};
+use bones_kernel::messages::effects::{Fade, Particles, Play};
+use bones_kernel::messages::game::Event as GameEvent;
 use bones_kernel::messages::game_core::{EntityOp, EntityOpMessage, EntityTransform};
 use bones_kernel::messages::game_ui::{Hide, Set, Show, Value};
 use bones_kernel::messages::gameplay::{Damage, Defeated, Target};
+use bones_kernel::messages::gfx::{ClearDrawBatch, DrawCircle};
 use bones_kernel::messages::persistence::{Save, ENDPOINT as PERSISTENCE};
 use bones_kernel::messages::{DecodeMessage, Message};
 use bones_kernel::read_tick_dt;
@@ -46,6 +48,9 @@ pub struct Will {
     bus: Publisher,
     registry: Option<Registry>,
     held: HeldKeys,
+    running: bool,
+    last_run_input: Option<(bool, f32, f32)>,
+    jump_height: f32,
     /// Whether collider outlines are drawn.
     debug: bool,
     /// The loaded area's name.
@@ -72,6 +77,9 @@ impl Will {
             bus: Publisher::new(NAME),
             registry: None,
             held: HeldKeys::default(),
+            running: false,
+            last_run_input: None,
+            jump_height: 0.0,
             debug: false,
             area: None,
             place: None,
@@ -184,10 +192,23 @@ impl Will {
             character::load_sprites(&self.bus);
         }
         self.held = HeldKeys::default();
+        self.running = false;
+        self.last_run_input = None;
+        self.jump_height = 0.0;
         self.player = PlayerState::default();
         self.reaction = DamageReaction::default();
         self.combat.update_position(at.0, at.1);
         character::spawn(&self.bus, &self.player, at);
+        self.op(EntityOp::SetComponent {
+            entity_id: WILL_ENTITY_ID,
+            name: "run".into(),
+            json: "{\"multiplier\":1.5}".into(),
+        });
+        self.op(EntityOp::SetComponent {
+            entity_id: WILL_ENTITY_ID,
+            name: "jump".into(),
+            json: "{\"duration\":0.5}".into(),
+        });
         // Each area opens out of black.
         for (a, duration) in [(255, 0.0), (0, 0.5)] {
             self.bus.publish(&Fade {
@@ -206,6 +227,7 @@ impl Will {
 
     fn leave_area(&mut self) {
         self.save_place();
+        self.bus.publish(&ClearDrawBatch);
         self.area = None;
         if std::mem::replace(&mut self.in_world, false) {
             self.op(EntityOp::Despawn {
@@ -230,6 +252,12 @@ impl Will {
             return;
         }
         match action {
+            controls::RUN => self.running = true,
+            controls::JUMP if self.player.can_jump() => self.bus.publish(&GameEvent {
+                name: "will.jump.request",
+                entity: WILL_ENTITY_ID,
+                data: "{}",
+            }),
             controls::ATTACK => {
                 if self.player.press_attack() {
                     let direction = self.player.attack_direction();
@@ -248,6 +276,8 @@ impl Will {
             }
             _ => self.held.set(action, true),
         }
+        let (vx, vy) = self.held.velocity();
+        self.update_run_input(vx, vy, false);
     }
 
     fn released(&mut self, action: &str) {
@@ -255,9 +285,12 @@ impl Will {
             return;
         }
         match action {
+            controls::RUN => self.running = false,
             controls::ATTACK => self.player.release_attack(),
             _ => self.held.set(action, false),
         }
+        let (vx, vy) = self.held.velocity();
+        self.update_run_input(vx, vy, false);
     }
 
     fn damaged(&mut self, damage: Damage) {
@@ -266,11 +299,25 @@ impl Will {
             return;
         }
         self.held = HeldKeys::default();
+        self.running = false;
+        if self.player.jumping() {
+            self.bus.publish(&GameEvent {
+                name: "will.jump.cancel",
+                entity: WILL_ENTITY_ID,
+                data: "{}",
+            });
+            self.bus.publish(&ClearDrawBatch);
+        }
         let facing = self.player.attack_direction();
         self.player.start_damage();
         let source = (damage.source_x.is_finite() && damage.source_y.is_finite())
             .then_some((damage.source_x, damage.source_y));
         self.reaction.start(self.combat.position(), source, facing);
+        self.bus.publish(&Play {
+            name: "flash",
+            id: 1,
+            params: "{\"duration\":0.12}",
+        });
         character::publish_presentation(&self.bus, &self.player);
         self.op(EntityOp::SetSpriteTint {
             entity_id: WILL_ENTITY_ID,
@@ -302,6 +349,7 @@ impl Will {
         } else {
             self.held.velocity()
         };
+        self.update_run_input(vx, vy, reacting);
         self.op(EntityOp::SetVelocity {
             entity_id: WILL_ENTITY_ID,
             vx,
@@ -325,6 +373,30 @@ impl Will {
             character::publish_presentation(&self.bus, &self.player);
         }
         self.combat.tick(dt);
+        if self.player.jumping() {
+            let (x, y) = self.combat.position();
+            self.bus.publish(&DrawCircle {
+                x: x.round() as i32,
+                y: (y + 22.0).round() as i32,
+                radius: (18.0 - 6.0 * self.jump_height).round() as u32,
+                filled: true,
+                color: (0, 0, 0, (110.0 - 50.0 * self.jump_height) as u8),
+                layer: 0,
+            });
+        }
+    }
+
+    fn update_run_input(&mut self, vx: f32, vy: f32, reacting: bool) {
+        let current = (self.running && !reacting, vx, vy);
+        if self.last_run_input == Some(current) {
+            return;
+        }
+        self.last_run_input = Some(current);
+        self.op(EntityOp::SetComponent {
+            entity_id: WILL_ENTITY_ID,
+            name: "run_input".into(),
+            json: serde_json::json!({"active": current.0, "vx": vx, "vy": vy}).to_string(),
+        });
     }
 }
 
@@ -343,6 +415,7 @@ impl Module for Will {
             SessionReset::TOPIC,
             ProgressReset::TOPIC,
             EntityTransform::TOPIC,
+            GameEvent::TOPIC,
             Damage::TOPIC,
             Defeated::TOPIC,
             Reward::TOPIC,
@@ -387,6 +460,37 @@ impl Handler for Will {
         let payload = envelope.payload.as_slice();
         let sender = envelope.sender.as_str();
         match envelope.topic.as_str() {
+            GameEvent::TOPIC if sender == "gameplay" => {
+                if let Ok(event) = GameEvent::decode(payload) {
+                    if event.entity == WILL_ENTITY_ID {
+                        match event.name {
+                            "will.jump.started" if self.player.start_jump() => {
+                                character::publish_presentation(&self.bus, &self.player)
+                            }
+                            "will.jump.height" => {
+                                if let Ok(data) =
+                                    serde_json::from_str::<serde_json::Value>(event.data)
+                                {
+                                    self.jump_height = data
+                                        .get("height")
+                                        .and_then(|v| v.as_f64())
+                                        .unwrap_or(0.0)
+                                        .clamp(0.0, 1.0)
+                                        as f32;
+                                }
+                            }
+                            "will.jump.ended" => {
+                                self.jump_height = 0.0;
+                                self.bus.publish(&ClearDrawBatch);
+                                if self.player.finish_jump() {
+                                    character::publish_presentation(&self.bus, &self.player);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
             Pressed::TOPIC if sender == "actions" => {
                 if let Ok(pressed) = Pressed::decode(payload) {
                     self.pressed(pressed.action);
@@ -403,6 +507,10 @@ impl Handler for Will {
                     if pause.paused {
                         self.save_place();
                         self.held = HeldKeys::default();
+                        self.running = false;
+                        if self.in_world {
+                            self.update_run_input(0.0, 0.0, false);
+                        }
                     }
                 }
             }

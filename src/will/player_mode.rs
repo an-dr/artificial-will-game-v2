@@ -4,5 +4,6 @@ pub enum PlayerMode {
     Idle,
     Moving,
     Attacking,
+    Jumping,
     Damaged,
 }
