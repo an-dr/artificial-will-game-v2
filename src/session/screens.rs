@@ -5,10 +5,10 @@
 //! `theme`. The documents name actions as strings; this module is the one
 //! place those strings are given meaning.
 
+use bones_kernel::messages::states::{PAUSE_EFFECTS, PAUSE_SOUND, PAUSE_WORLD};
 use serde_json::json;
 
 use crate::session::display_preferences::DisplayPreferences;
-use crate::session::screen::Screen;
 
 /// The shared theme, shown under [`THEME_SCREEN`] for the screens to extend.
 pub const THEME: &str = include_str!("../../screens/theme.json");
@@ -18,6 +18,14 @@ pub const THEME_SCREEN: &str = "theme";
 
 /// The name every menu screen is shown under: one screen at a time.
 pub const SCREEN: &str = "menu";
+
+/// The game's states. `PLAY` is live gameplay; each other one has a screen.
+pub const START_STATE: &str = "start";
+pub const LEVELS_STATE: &str = "levels";
+pub const PLAY_STATE: &str = "play";
+pub const PAUSE_STATE: &str = "pause";
+pub const SETTINGS_STATE: &str = "settings";
+pub const GAME_OVER_STATE: &str = "game-over";
 const START: &str = include_str!("../../screens/start.json");
 const LEVEL_SELECTION: &str = include_str!("../../screens/level-selection.json");
 const PAUSE: &str = include_str!("../../screens/pause.json");
@@ -66,16 +74,26 @@ impl MenuAction {
     }
 }
 
-/// The document a screen shows; `None` during gameplay.
-pub fn document(screen: Screen) -> Option<&'static str> {
-    Some(match screen {
-        Screen::Start => START,
-        Screen::LevelSelection => LEVEL_SELECTION,
-        Screen::Pause => PAUSE,
-        Screen::Settings => SETTINGS,
-        Screen::GameOver => GAME_OVER,
-        Screen::Gameplay => return None,
+/// The document a state shows; `None` during gameplay.
+pub fn document(state: &str) -> Option<&'static str> {
+    Some(match state {
+        START_STATE => START,
+        LEVELS_STATE => LEVEL_SELECTION,
+        PAUSE_STATE => PAUSE,
+        SETTINGS_STATE => SETTINGS,
+        GAME_OVER_STATE => GAME_OVER,
+        _ => return None,
     })
+}
+
+/// What a state pauses. The menus hold the world; the pause screen holds
+/// effects and sounds too, while game over lets the last hit play out.
+pub fn pauses(state: &str) -> u8 {
+    match state {
+        PLAY_STATE => 0,
+        PAUSE_STATE => PAUSE_WORLD | PAUSE_EFFECTS | PAUSE_SOUND,
+        _ => PAUSE_WORLD,
+    }
 }
 
 /// The level list as JSON records, one per area title, in list order.

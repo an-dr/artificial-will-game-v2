@@ -22,6 +22,7 @@ use bones_kernel::area::Areas;
 use bones_kernel::game_engine::GameEngine;
 use bones_kernel::logging::Logger;
 use bones_kernel::lua::{LuaHost, Permissions};
+use bones_kernel::states::States;
 
 /// What an area script may not touch: the engine's world and window, saves,
 /// and the game's own lifecycle. Scripts act through the area API
@@ -36,8 +37,10 @@ const SCRIPT_DENIED: &[&str] = &[
     "persistence/*",
     "extension-control/*",
     "game/*",
+    "states/*",
     "area/load",
     "area/unload",
+    "area/clear-flags",
 ];
 
 fn main() {
@@ -104,9 +107,15 @@ fn compose(kernel: bones_kernel::Kernel, content: &paths::Content) -> bones_kern
     kernel
         // The Lua host first: the area module starts and stops its guests.
         .module(lua)
-        // The simulation, gameplay behaviours, areas, and the screens the
-        // session, Will, and area scripts show over game-ui/*.
-        .game_engine(game_engine().areas(areas).actions(controls::actions()).ui())
+        // The simulation, the state stack, gameplay behaviours, areas, and
+        // the screens the session, Will, and area scripts show over game-ui/*.
+        .game_engine(
+            game_engine()
+                .states(States::new().controller(session::NAME))
+                .areas(areas)
+                .actions(controls::actions())
+                .ui(),
+        )
         .module(session::Session::new())
         .module(will::Will::new())
 }
