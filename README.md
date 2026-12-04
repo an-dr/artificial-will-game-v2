@@ -31,15 +31,18 @@ On a machine with little memory, the linker can run out of it while building bon
 cargo run --release
 ```
 
-Pick **Start** in the menu, then an area, to play.
+Pick **Start** in the menu, then an area, to play. Once Will has been somewhere, **Continue** returns him to where he last stood.
 
 ## Controls
 
 - Mouse or arrow keys/WASD navigate menus; Enter or Space activates the selected item.
-- WASD or arrow keys move Will at 160 pixels per second on each axis.
-- Space swings once in the facing direction and hits only the nearest box or slime in that lane.
-- E talks to the resident Will faces, or uses the spawn pad.
-- Escape pauses play; press it again to resume.
+- WASD, arrow keys, the D-pad, or the left stick move Will at 160 pixels per second on each axis.
+- Space or gamepad West (X) swings once in the facing direction and hits only the nearest box or slime in that lane.
+- E or gamepad South (A) talks to the resident Will faces, or uses the spawn pad.
+- Escape or Start pauses play; press it again to resume.
+- F3 shows collider outlines.
+
+The bindings are one table in [src/controls.rs](src/controls.rs).
 
 ## Features
 
@@ -47,9 +50,18 @@ Pick **Start** in the menu, then an area, to play.
 - Three lives per session, a short invulnerability window after damage, and a HUD with lives, level, total XP, level progress, and coins.
 - The Grass Field keeps the original grass map with pushable boxes; each box breaks in one hit and drops a fixed coin reward.
 - The Ruins are an overgrown ruin with broken-stone ground, rock obstacles, and six slimes. Slimes chase Will inside their awareness radius, stop short of contact, and deal damage only when their visible attack reaches its strike frame. The wind-up can be escaped or interrupted; touching a slime alone is harmless.
-- Slimes take two hits and give one XP each; every three XP raises Will's level. Coins and XP are saved between runs; Settings → Reset progress clears them. Lives refill with every new session.
-- White Harbour is a coastal town with no enemies: sand, a promenade plaza, sea, white houses, a lighthouse, a pier, and an animated spawn pad. Four robot residents (Merchant, Gardener, Radio, Scrap) stand in Will's way; six translucent spirit visitors, people and animals, let him walk through them. Talking to a resident opens a dialogue, the Merchant pays a first-time visitor, and the spawn pad carries Will to the Ruins.
+- Slimes take two hits and give one XP each; every three XP raises Will's level. Coins, XP, and where Will stands are saved between runs; Settings → Reset progress clears them. Lives refill with every new session.
+- Hits shake the camera and throw sparks; each area opens out of black.
+- White Harbour is a coastal town with no enemies: sand, a promenade plaza, sea, white houses, a lighthouse, a pier, and an animated spawn pad. Four robot residents (Merchant, Gardener, Radio, Scrap) stand in Will's way; six translucent spirit visitors, people and animals, let him walk through them. Talking to a resident opens a dialogue, the Merchant pays a first-time visitor once, ever, and the spawn pad carries Will to the Ruins.
 - Losing the last life pauses the world on a game-over screen; Enter returns to the main screen.
+
+## Checking areas
+
+```sh
+cargo run --release -- --check-areas
+```
+
+loads every area in `areas/` without a window and prints each one's problem; it exits 1 if any fails. A debug build (`cargo run`) reloads the area you are in when one of its files changes.
 
 ## Configuration
 

@@ -78,8 +78,21 @@ Each step leaves the game playable and has its own Spec flow.
 4. **Data-driven areas.** Done: `bones-game-engine-area` (bones ADR-058) loads area folders: a Tiled map, sprites, prefabs, and placed entities in `area.json`. The three levels are `areas/grass-field`, `areas/ruins`, and `areas/white-harbour`; the game's sprite-sheet reader moved into the module as `area::sheet`.
 5. **Area scripts.** Done: an area's optional `init.lua` runs on the bones Lua host while the area is loaded. The area API is the versioned `area/*` topics: spawn, despawn, rewards, transitions, interactions, and defeats; UI goes through game-ui. White Harbour's script runs dialogues, a one-time reward, and the trip to the ruins.
 6. **Upstream.** Done: steps 1–5 and the game engine composition (bones ADR-059) landed in bones `main` through bones pull request #11, and `vendor/bones` points at it.
+7. **Engine gaps.** Done as one iteration (bones ADR-060):
+   - input actions with rebinding: Will and the session hear actions (`src/controls.rs`), and a gamepad plays;
+   - sprites from one sheet with a pivot (`SetSpriteSource`), and tile sampling that stays inside each tile;
+   - fades, particles, and camera shake on hits, defeats, and area changes;
+   - sounds and music from `area.json`;
+   - actors with several targets, grid pathfinding around fixed bodies, ranged shots, patrols, fleeing, and spawners;
+   - area triggers and doors, pickups, and drops;
+   - per-area flags saved through persistence: the merchant pays once across sessions; Will saves its area and position, and the start screen offers Continue;
+   - images on game screens;
+   - `--check-areas`, and live area reload in debug builds; F3 shows colliders.
+   - Left open: hit-stop, text input, scrolling, crisp text at the window's scale, UI animation, and a built-in string table.
 
-Step 2 needs 1; 4 needs 3; 5 needs 4; step 6 can follow any step.
+8. **An extensible engine.** Next. Make the game engine open for extension, so jumping, running, new effects, custom components, events, widgets, and game states are added in this repository without editing bones. The phased plan, written so another person or agent can take it over, is bones' [roadmap-game-engine-extensibility.md](../vendor/bones/docs/roadmap-game-engine-extensibility.md). Phase A (components, behaviour and effect plugins, generic events, tick phases) comes first; its proof is `dash`, `jump`, `run`, and a `flash` effect written here.
+
+Step 2 needs 1; 4 needs 3; 5 needs 4; step 6 can follow any step; step 7 needs 6; step 8 needs 7.
 
 ## Decisions
 
@@ -89,7 +102,7 @@ Step 2 needs 1; 4 needs 3; 5 needs 4; step 6 can follow any step.
 | What an area can contain | Data plus an optional script, which may show game-ui screens |
 | Area script language | Luau, on the bones 6 Lua host |
 | Third-party areas | In scope: `area.json` declares the area API version it needs, and a shipped build reads `areas/` beside the executable |
-| Cross-session progression | In scope: Will saves coins and experience; Settings → Reset progress clears them |
+| Cross-session progression | In scope: Will saves coins, experience, and where it stands; areas save their flags; Settings → Reset progress clears Will's record |
 | When to upstream | Once the game had proven every step: all at once, through bones pull request #11 |
 
 ## What carried over
