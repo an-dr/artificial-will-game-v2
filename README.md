@@ -42,7 +42,7 @@ Pick **Start** in the menu, then an area, to play. Once Will has been somewhere,
 - Space or gamepad West (X) swings once in the facing direction and hits only the nearest box or slime in that lane.
 - E or gamepad South (A) talks to the resident Will faces, or uses the spawn pad.
 - Escape or Start pauses play; press it again to resume.
-- F3 shows collider outlines.
+- F3 shows collider outlines. In a debug build, F4 describes the entity under the cursor: its components, behaviours, and recent events.
 
 The bindings are one table in [src/controls.rs](src/controls.rs).
 
