@@ -1,3 +1,5 @@
+use crate::controls;
+
 const MOVE_SPEED: f32 = 160.0;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -9,12 +11,13 @@ pub struct HeldKeys {
 }
 
 impl HeldKeys {
-    pub fn set(&mut self, key: &str, is_down: bool) {
-        match key {
-            "W" | "Up" => self.up = is_down,
-            "S" | "Down" => self.down = is_down,
-            "A" | "Left" => self.left = is_down,
-            "D" | "Right" => self.right = is_down,
+    /// Records a movement action starting or stopping; others are ignored.
+    pub fn set(&mut self, action: &str, is_down: bool) {
+        match action {
+            controls::UP => self.up = is_down,
+            controls::DOWN => self.down = is_down,
+            controls::LEFT => self.left = is_down,
+            controls::RIGHT => self.right = is_down,
             _ => {}
         }
     }

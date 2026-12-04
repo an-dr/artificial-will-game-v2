@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex};
 
 use bones_kernel::bus::{Endpoint, Envelope};
 use bones_kernel::messages::area::{Interact, Loaded, Reward, Unloaded};
-use bones_kernel::messages::game_core::{Collision, EntityOp, EntityOpMessage};
+use bones_kernel::messages::game_core::{Collision, EntityOp, EntityOpMessage, EntityTransform};
 use bones_kernel::messages::game_ui::{Frame as GameUiFrame, Hide as GameUiHide};
 use bones_kernel::messages::gameplay::{Attack, Damage, Defeated, Direction, Hit};
 use bones_kernel::messages::gfx::DrawSprite;
-use bones_kernel::messages::input::KeyDown;
+use bones_kernel::messages::input::{KeyDown, KeyUp};
 use bones_kernel::messages::renderer::LogicalCanvas;
 use bones_kernel::messages::{DecodeMessage, EncodeMessage, Message};
 
@@ -101,11 +101,40 @@ impl Game {
     /// owner acts on the action, and game-ui shows the screen that follows.
     fn press(&mut self, key: &'static str) {
         self.publish("platform", KeyDown { key });
+        self.publish("platform", KeyUp { key });
         self.pump(4);
     }
 
+    /// Holds a key down for `ticks` ticks, then lets it go.
+    fn press_and_hold(&mut self, key: &'static str, ticks: usize) {
+        self.publish("platform", KeyDown { key });
+        self.pump(ticks);
+        self.publish("platform", KeyUp { key });
+        self.pump(2);
+    }
+
+    /// Where game-core last reported Will.
+    fn will_position(&self) -> (f32, f32) {
+        self.heard::<EntityTransform>("game-core")
+            .iter()
+            .rev()
+            .filter_map(|payload| EntityTransform::decode(payload).ok())
+            .find(|transform| transform.entity_id == 1)
+            .map(|transform| (transform.x, transform.y))
+            .expect("game-core reports Will")
+    }
+
+    /// Forgets every captured message but the latest game-ui frame: game-ui
+    /// sends a frame only when something changes, so the screens stay readable.
     fn clear(&self) {
-        self.events.lock().unwrap().clear();
+        let mut events = self.events.lock().unwrap();
+        let frame = events
+            .iter()
+            .rev()
+            .find(|event| event.sender == "game-ui" && event.topic == GameUiFrame::TOPIC)
+            .cloned();
+        events.clear();
+        events.extend(frame);
     }
 
     /// Every captured message on `M`'s topic from `sender`, decoded.
@@ -173,6 +202,10 @@ impl Game {
 
     /// Opens level selection from the start screen and picks the area at `index`.
     fn enter_area(&mut self, index: usize) {
+        self.pump(2);
+        if self.screen("session").contains("button \"Continue\"") {
+            self.press("Down");
+        }
         self.press("Return");
         self.assert_menu_title("SELECT LEVEL");
         for _ in 0..index {
@@ -535,8 +568,10 @@ fn progression_carries_across_sessions_until_reset() {
     assert!(game.hud().contains("\"COINS 7\""), "{}", game.hud());
 
     game.return_to_menu();
-    // Settings: the second button on the start screen; Reset progress is
-    // below Fullscreen and the resolutions.
+    // Settings: below Continue and Start on the start screen; Reset
+    // progress is below Fullscreen and the resolutions.
+    assert!(game.screen("session").contains("button \"Continue\""));
+    game.press("Down");
     game.press("Down");
     game.press("Return");
     game.assert_menu_title("DISPLAY SETTINGS");
@@ -550,6 +585,84 @@ fn progression_carries_across_sessions_until_reset() {
     }
     game.press("Return");
     game.press("Escape");
+    game.pump(2);
+    assert!(
+        !game.screen("session").contains("button \"Continue\""),
+        "a reset forgets the saved place"
+    );
     game.enter_area(0);
     assert!(game.hud().contains("\"COINS 0\""), "{}", game.hud());
+}
+
+#[test]
+fn continue_returns_will_to_where_it_was_saved() {
+    let mut game = Game::start("continue", (800, 600));
+    game.enter_area(1);
+    // Will walks a little to the right, then the player leaves.
+    game.pump(2);
+    let (start, _) = game.will_position();
+    game.press_and_hold("D", 30);
+    game.pump(4);
+    let (x, _) = game.will_position();
+    assert!(x - start > 40.0, "walked from {start} to {x}");
+    game.return_to_menu();
+    assert!(game
+        .screen("session")
+        .contains("button \"Continue\" [action=continue] focused"));
+    game.clear();
+    game.press("Return");
+    game.pump(6);
+    assert_eq!(game.loaded_area().as_deref(), Some("ruins"));
+    let spawned_at = game.ops("will").into_iter().find_map(|op| match op {
+        EntityOp::Spawn {
+            entity_id: 1, x, ..
+        } => Some(x),
+        _ => None,
+    });
+    let spawned_at = spawned_at.expect("Will spawns");
+    assert!(
+        (spawned_at - x).abs() < 4.0,
+        "spawned at {spawned_at}, saved at {x}"
+    );
+}
+
+#[test]
+fn the_merchant_pays_once_across_sessions() {
+    let saves = std::env::temp_dir().join(format!(
+        "artificial-will-merchant-test-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&saves);
+    let talk = |game: &mut Game| {
+        game.publish(
+            "will",
+            Interact {
+                x: 360.0,
+                y: 380.0,
+                reach: 72.0,
+            },
+        );
+        game.pump(6);
+        let dialogue = game.screen("white-harbour");
+        game.press("Return");
+        dialogue
+    };
+    {
+        let mut game = Game::start_with_saves(saves.clone(), (800, 600));
+        game.enter_area(2);
+        game.pump(4);
+        talk(&mut game);
+        assert_eq!(game.heard::<Reward>("white-harbour").len(), 1);
+        game.saves = std::env::temp_dir().join("artificial-will-keep");
+    }
+    let mut game = Game::start_with_saves(saves, (800, 600));
+    game.enter_area(2);
+    game.pump(4);
+    game.clear();
+    assert!(talk(&mut game).contains("Welcome"));
+    assert!(
+        game.heard::<Reward>("white-harbour").is_empty(),
+        "the saved flag holds"
+    );
+    assert!(game.hud().contains("\"COINS 5\""), "{}", game.hud());
 }

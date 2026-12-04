@@ -27,6 +27,8 @@ const GAME_OVER: &str = include_str!("../../screens/game-over.json");
 /// What a menu button asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuAction {
+    /// Back to where Will was saved.
+    Continue,
     Start,
     Settings,
     Quit,
@@ -45,6 +47,7 @@ impl MenuAction {
     /// The action a document's action string names.
     pub fn parse(action: &str) -> Option<Self> {
         Some(match action {
+            "continue" => Self::Continue,
             "start" => Self::Start,
             "settings" => Self::Settings,
             "quit" => Self::Quit,

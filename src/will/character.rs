@@ -11,7 +11,8 @@ use crate::will::player_state::PlayerState;
 const SHEET_JSON: &str = include_str!("../../assets/william/tv_robot_sheet.json");
 const SHEET_PNG: &[u8] = include_bytes!("../../assets/william/tv_robot_sheet.png");
 
-/// Every animation Will plays, in sprite-id order from `FIRST_SPRITE_ID`.
+/// Every animation Will plays; each is one row of the sheet.
+#[cfg(test)]
 const ANIMATIONS: [&str; 16] = [
     "idle_down",
     "idle_up",
@@ -30,14 +31,15 @@ const ANIMATIONS: [&str; 16] = [
     "hurt_left",
     "hurt_right",
 ];
-const FIRST_SPRITE_ID: u32 = 50;
+/// The whole sheet is one sprite; each animation plays from its own row.
+const SHEET_SPRITE_ID: u32 = 50;
 /// The sheet's own 96 px frame, so pixels stay crisp; the robot is 64 px tall.
 const DRAW_SIZE: u32 = 96;
 const COLLIDER_HALF_W: f32 = 20.0;
 const COLLIDER_HALF_H: f32 = 28.0;
-/// Bones centres a sprite on its entity, so the sheet's feet are moved to the
-/// frame point that lands on the collider's bottom edge. Workaround until
-/// game-core supports sprite origins - see TECHDEBT.md.
+/// The frame point the sheet's feet would be moved to for a centred sprite
+/// to stand on the collider's bottom edge; the sprite's pivot puts them
+/// there without moving pixels.
 const FEET_TARGET: (i32, i32) = (48, 48 + COLLIDER_HALF_H as i32 * 96 / DRAW_SIZE as i32);
 
 /// Parsed once: every animation change reads it.
@@ -46,34 +48,35 @@ fn sheet() -> &'static SpriteSheet {
     SHEET.get_or_init(|| SpriteSheet::parse(SHEET_JSON).expect("William's sprite sheet parses"))
 }
 
-fn sprite_id(animation: &str) -> u32 {
-    let index = ANIMATIONS
-        .iter()
-        .position(|name| *name == animation)
-        .unwrap_or_else(|| panic!("Will has no `{animation}` animation"));
-    FIRST_SPRITE_ID + index as u32
-}
-
-/// Loads every animation strip; once per run is enough.
+/// Loads the sheet; once per run is enough.
 pub fn load_sprites(bus: &Publisher) {
-    let sheet = sheet();
-    let shift = sheet.shift_feet_to(FEET_TARGET);
-    for animation in ANIMATIONS {
-        let strip = sheet
-            .cut_strip(SHEET_PNG, animation, shift)
-            .unwrap_or_else(|error| panic!("William `{animation}`: {error}"));
-        bus.publish(&LoadSprite {
-            id: sprite_id(animation),
-            png_bytes: &strip,
-        });
-    }
+    bus.publish(&LoadSprite {
+        id: SHEET_SPRITE_ID,
+        png_bytes: SHEET_PNG,
+    });
 }
 
 fn presentation(state: &PlayerState) -> SpritePresentation {
     let animation = state.animation();
     sheet()
-        .presentation(animation, sprite_id(animation), [DRAW_SIZE, DRAW_SIZE])
+        .presentation(animation, SHEET_SPRITE_ID, [DRAW_SIZE, DRAW_SIZE])
         .unwrap_or_else(|error| panic!("William `{animation}`: {error}"))
+}
+
+/// Where the current animation plays in the sheet, with the feet as pivot.
+fn source_op(state: &PlayerState) -> EntityOp {
+    let animation = state.animation();
+    let source = sheet()
+        .source(animation, Some(FEET_TARGET))
+        .unwrap_or_else(|error| panic!("William `{animation}`: {error}"))
+        .unwrap_or_else(|| panic!("William `{animation}` is not one row of frames"));
+    EntityOp::SetSpriteSource {
+        entity_id: WILL_ENTITY_ID,
+        source_x: source.x,
+        source_y: source.y,
+        pivot_x: source.pivot.0,
+        pivot_y: source.pivot.1,
+    }
 }
 
 fn spawn_op(state: &PlayerState, (x, y): (f32, f32)) -> EntityOp {
@@ -106,6 +109,7 @@ pub fn publish_presentation(bus: &Publisher, state: &PlayerState) {
         entity_id: WILL_ENTITY_ID,
         presentation: presentation(state),
     }));
+    bus.publish(&EntityOpMessage(source_op(state)));
 }
 
 #[cfg(test)]

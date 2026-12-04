@@ -12,19 +12,21 @@ mod screens;
 use bones_kernel::bus::{Envelope, Handler, Module, ModuleContext, Registry};
 use bones_kernel::display::DisplayInfo;
 use bones_kernel::exit::ExitRequest;
+use bones_kernel::messages::actions::Pressed;
 use bones_kernel::messages::area::{Load, Transition, Unload};
 use bones_kernel::messages::game_core::{EntityOp, EntityOpMessage};
 use bones_kernel::messages::game_ui::{Action, Hide, Set, Show, Value};
 use bones_kernel::messages::gameplay::Pause;
 use bones_kernel::messages::gfx::SetDisplay;
-use bones_kernel::messages::input::KeyDown;
 use bones_kernel::messages::persistence::{Save, ENDPOINT as PERSISTENCE};
 use bones_kernel::messages::{DecodeMessage, Message};
 use bones_kernel::read_tick_dt;
 use serde::Deserialize;
 
 use crate::bus::Publisher;
-use crate::messages::{PauseChanged, PlayerDefeated, ProgressReset, SessionReset};
+use crate::messages::{
+    ContinueSaved, PauseChanged, PlayerDefeated, ProgressReset, SavedPlace, SessionReset,
+};
 use display_preferences::DisplayPreferences;
 use menu_state::{MenuState, SessionRequest};
 use resolution_options::normalize_resolutions;
@@ -51,6 +53,7 @@ struct Bound {
     fullscreen: &'static str,
     resolutions: String,
     areas: String,
+    can_continue: bool,
 }
 
 pub struct Session {
@@ -63,6 +66,8 @@ pub struct Session {
     preferences: DisplayPreferences,
     resolutions: Vec<(u32, u32)>,
     areas: Vec<AreaEntry>,
+    /// Will's saved area, which Continue loads.
+    saved_area: Option<String>,
     /// The screen game-ui shows for the menu; `None` while nothing is shown.
     shown: Option<Screen>,
     /// The values last sent; `None` before the first screen.
@@ -82,6 +87,7 @@ impl Session {
             preferences,
             resolutions: vec![(preferences.width, preferences.height)],
             areas: Vec::new(),
+            saved_area: None,
             shown: None,
             bound: None,
         }
@@ -173,6 +179,7 @@ impl Session {
             },
             resolutions: resolution_records(self.preferences, &self.resolutions),
             areas: area_records(self.areas.iter().map(|area| area.title.as_str())),
+            can_continue: self.continue_area().is_some(),
         };
         let before = self.bound.replace(bound.clone());
         let changed =
@@ -185,6 +192,9 @@ impl Session {
         }
         if changed(|a, b| a.resolutions == b.resolutions) {
             self.set_value("settings.resolutions", Value::List(&bound.resolutions));
+        }
+        if changed(|a, b| a.can_continue == b.can_continue) {
+            self.set_value("menu.continue", Value::Bool(bound.can_continue));
         }
         if changed(|a, b| a.areas == b.areas) {
             self.set_value("levels.areas", Value::List(&bound.areas));
@@ -206,9 +216,25 @@ impl Session {
         });
     }
 
+    /// The saved area, if it is still one of the areas.
+    fn continue_area(&self) -> Option<String> {
+        let area = self.saved_area.as_ref()?;
+        self.areas
+            .iter()
+            .any(|entry| &entry.name == area)
+            .then(|| area.clone())
+    }
+
     fn activate(&mut self, action: MenuAction) {
         let screen = self.menu.screen();
         match action {
+            MenuAction::Continue => {
+                if let Some(area) = self.continue_area() {
+                    self.bus.publish(&ContinueSaved);
+                    let request = self.menu.select_area(&area);
+                    self.apply(request);
+                }
+            }
             MenuAction::Quit => {
                 if let Some(exit) = &self.exit {
                     exit.request();
@@ -296,8 +322,9 @@ impl Module for Session {
             .unwrap_or_default();
         for topic in [
             Action::TOPIC,
-            KeyDown::TOPIC,
+            Pressed::TOPIC,
             PlayerDefeated::TOPIC,
+            SavedPlace::TOPIC,
             Transition::TOPIC,
             "core/tick",
         ] {
@@ -324,10 +351,16 @@ impl Handler for Session {
                 Some(Err(unknown)) => eprintln!("session: unknown action `{unknown}`"),
                 None => {}
             },
-            KeyDown::TOPIC => {
-                let escape = KeyDown::decode(payload).is_ok_and(|key| key.key == "Escape");
-                if escape && self.menu.pause() {
+            Pressed::TOPIC if sender == "actions" => {
+                let pause =
+                    Pressed::decode(payload).is_ok_and(|p| p.action == crate::controls::PAUSE);
+                if pause && self.menu.pause() {
                     self.set_paused(true);
+                }
+            }
+            SavedPlace::TOPIC if sender == crate::will::NAME => {
+                if let Ok(saved) = SavedPlace::decode(payload) {
+                    self.saved_area = (!saved.area.is_empty()).then(|| saved.area.to_string());
                 }
             }
             PlayerDefeated::TOPIC if sender == crate::will::NAME => {

@@ -11,6 +11,7 @@
             { "type": "label", "class": "title", "text": "ARTIFICIAL WILL" },
             { "type": "label", "class": "subtitle", "text": "A machine with a will of its own" }
           ] },
+          { "type": "button", "text": "Continue", "action": "continue", "visible": "menu.continue" },
           { "type": "button", "text": "Start", "action": "start" },
           { "type": "button", "text": "Settings", "action": "settings" },
           { "type": "button", "text": "Quit", "action": "quit" }

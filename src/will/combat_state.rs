@@ -34,6 +34,8 @@ impl Progress {
     /// A strict record: a version byte, then both counts little-endian.
     const VERSION: u8 = 1;
 
+    /// Version 1, which [`super::save_record::SaveRecord`] still reads.
+    #[cfg(test)]
     pub fn encode(self) -> Vec<u8> {
         let mut bytes = vec![Self::VERSION];
         bytes.extend(self.experience.to_le_bytes());
