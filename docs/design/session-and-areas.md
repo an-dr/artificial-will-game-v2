@@ -46,6 +46,10 @@ Each screen is a game-ui document in `screens/`, extending `theme.json`. Level s
 
 Pause publishes `game/pause-changed` for Will, `SetPaused` for game-core, and `gameplay/pause` for actors.
 
+Holding Left Shift or the gamepad's left shoulder while moving makes Will run. The game supplies the run behavior; the engine invokes it from the player's named component.
+
+J or gamepad East starts Will's six-frame jump. Its rise is in the sprite frames: the logical body stays on the ground, and a shadow changes size as Will rises and lands. While airborne, Will ignores collision layer 2, reserved for low obstacles and holes; other collisions remain active. Attacks cannot begin during a jump.
+
 ## Saved data
 
 Both records go through bones persistence, one file per module.

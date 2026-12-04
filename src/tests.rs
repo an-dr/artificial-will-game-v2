@@ -61,6 +61,7 @@ impl Game {
             "gfx/*",
             "game-ui/*",
             "gameplay/*",
+            "effects/*",
             "area/*",
         ] {
             spy.subscribe(topic);
@@ -386,12 +387,17 @@ fn swings_rewards_damage_and_game_over_flow_through_the_kit() {
     swing(&mut game, 201);
     game.pump(4);
     assert!(
+        game.ops("area")
+            .contains(&EntityOp::RemoveCollider { entity_id: slime }),
+        "the dying slime loses its collider"
+    );
+    assert!(
         game.ops("area").iter().any(|op| matches!(
             op,
-            EntityOp::Spawn { entity_id, collider_half_w, sprite: Some(sprite), .. }
-                if *entity_id == slime && *collider_half_w == 0.0 && sprite.frame_count == 10
+            EntityOp::SetSprite { entity_id, presentation }
+                if *entity_id == slime && presentation.sprite.frame_count == 10
         )),
-        "the dying slime loses its collider"
+        "the death animation plays"
     );
     assert!(game.hud().contains("\"XP 1\""), "{}", game.hud());
     assert!(
@@ -478,6 +484,14 @@ fn slime_contact_is_harmless_and_a_timed_attack_deals_damage() {
     assert!(attacks, "a slime winds up an attack");
     let damage = game.heard::<Damage>("gameplay");
     assert!(!damage.is_empty(), "a slime's attack lands");
+    let flashes = game.heard::<bones_kernel::messages::effects::Play>("will");
+    assert!(
+        flashes.iter().any(
+            |payload| bones_kernel::messages::effects::Play::decode(payload)
+                .is_ok_and(|play| play.name == "flash")
+        ),
+        "damage starts the registered flash"
+    );
     assert!(game.hud().contains("\"LIVES 2\""), "{}", game.hud());
 }
 
@@ -592,6 +606,73 @@ fn progression_carries_across_sessions_until_reset() {
     );
     game.enter_area(0);
     assert!(game.hud().contains("\"COINS 0\""), "{}", game.hud());
+}
+
+#[test]
+fn will_jumps_with_a_shadow_and_lands() {
+    let mut game = Game::start("jump", (800, 600));
+    game.enter_area(0);
+    game.clear();
+    game.press("J");
+    assert!(game.ops("will").iter().any(|op| matches!(
+        op,
+        EntityOp::SetSpriteSource {
+            entity_id: 1,
+            source_y: 1728,
+            ..
+        }
+    )));
+    assert!(!game
+        .heard::<bones_kernel::messages::gfx::DrawCircle>("will")
+        .is_empty());
+    game.pump(6);
+    assert!(game.ops("gameplay").iter().any(|op| matches!(op, EntityOp::SetComponent { entity_id: 1, name, json } if name == "collision" && serde_json::from_str::<serde_json::Value>(json).unwrap()["mask"] == u32::MAX - 2)));
+    game.pump(40);
+    assert!(game.ops("gameplay").iter().any(|op| matches!(op, EntityOp::SetComponent { entity_id: 1, name, json } if name == "collision" && serde_json::from_str::<serde_json::Value>(json).unwrap()["mask"] == u32::MAX)));
+    assert!(!game
+        .heard::<bones_kernel::messages::gfx::ClearDrawBatch>("will")
+        .is_empty());
+}
+
+#[test]
+fn will_runs_while_run_action_is_held() {
+    let mut game = Game::start("run", (800, 600));
+    game.enter_area(0);
+    game.clear();
+    game.publish("platform", KeyDown { key: "D" });
+    game.publish("platform", KeyDown { key: "Left Shift" });
+    game.pump(6);
+    assert!(game.ops("gameplay").iter().any(|op| matches!(op, EntityOp::SetVelocity { entity_id: 1, vx, .. } if (*vx - 240.0).abs() < 0.01)));
+    game.clear();
+    game.publish("platform", KeyUp { key: "Left Shift" });
+    game.pump(6);
+    assert!(!game.ops("gameplay").iter().any(|op| matches!(op, EntityOp::SetVelocity { entity_id: 1, vx, .. } if (*vx - 240.0).abs() < 0.01)), "{:?}", game.ops("gameplay"));
+}
+
+#[test]
+fn ruins_slime_uses_game_defined_dash() {
+    let mut game = Game::start("dash", (800, 600));
+    game.enter_area(1);
+    game.clear();
+    let slime = FIRST_AREA_ENTITY + 18;
+    game.publish(
+        "game-core",
+        EntityTransform {
+            entity_id: slime,
+            x: 800.0,
+            y: 512.0,
+        },
+    );
+    game.publish(
+        "game-core",
+        EntityTransform {
+            entity_id: 1,
+            x: 680.0,
+            y: 512.0,
+        },
+    );
+    game.pump(1);
+    assert!(game.ops("gameplay").iter().any(|op| matches!(op, EntityOp::SetVelocity { entity_id, vx, vy } if *entity_id == slime && vx.hypot(*vy) > 200.0)));
 }
 
 #[test]

@@ -42,7 +42,10 @@ impl PlayerState {
             return false;
         }
         self.attack_button_down = true;
-        if matches!(self.mode, PlayerMode::Attacking | PlayerMode::Damaged) {
+        if matches!(
+            self.mode,
+            PlayerMode::Attacking | PlayerMode::Damaged | PlayerMode::Jumping
+        ) {
             return false;
         }
         self.mode = PlayerMode::Attacking;
@@ -55,7 +58,7 @@ impl PlayerState {
     }
 
     pub fn tick(&mut self, dt: f32, vx: f32, vy: f32) -> bool {
-        if self.mode == PlayerMode::Damaged {
+        if matches!(self.mode, PlayerMode::Damaged | PlayerMode::Jumping) {
             return false;
         }
         if self.mode == PlayerMode::Attacking {
@@ -76,6 +79,30 @@ impl PlayerState {
         self.facing = next_facing;
         self.attack_remaining = 0.0;
         changed
+    }
+
+    pub fn can_jump(&self) -> bool {
+        matches!(self.mode, PlayerMode::Idle | PlayerMode::Moving)
+    }
+
+    pub fn start_jump(&mut self) -> bool {
+        if !self.can_jump() {
+            return false;
+        }
+        self.mode = PlayerMode::Jumping;
+        true
+    }
+
+    pub fn finish_jump(&mut self) -> bool {
+        if self.mode != PlayerMode::Jumping {
+            return false;
+        }
+        self.mode = PlayerMode::Idle;
+        true
+    }
+
+    pub fn jumping(&self) -> bool {
+        self.mode == PlayerMode::Jumping
     }
 
     pub fn start_damage(&mut self) -> bool {
@@ -115,6 +142,10 @@ impl PlayerState {
             (PlayerMode::Damaged, Up) => "hurt_up",
             (PlayerMode::Damaged, Left | UpLeft | DownLeft) => "hurt_left",
             (PlayerMode::Damaged, Right | UpRight | DownRight) => "hurt_right",
+            (PlayerMode::Jumping, Down) => "jump_down",
+            (PlayerMode::Jumping, Up) => "jump_up",
+            (PlayerMode::Jumping, Left | UpLeft | DownLeft) => "jump_left",
+            (PlayerMode::Jumping, Right | UpRight | DownRight) => "jump_right",
         }
     }
 }
