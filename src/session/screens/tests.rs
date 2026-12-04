@@ -34,6 +34,7 @@ const VISIBLE: [Screen; 5] = [
 fn ui_for(screen: Screen) -> Ui {
     let mut ui = Ui::new(resolved(screen));
     ui.set("menu.backdrop", true);
+    ui.set("menu.continue", false);
     ui.set("settings.fullscreen", "Off");
     ui.set_list(
         "levels.areas",

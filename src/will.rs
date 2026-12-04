@@ -9,25 +9,32 @@ mod held_keys;
 mod hud;
 mod player_mode;
 mod player_state;
+mod save_record;
 
 use std::collections::BTreeMap;
 
 use bones_kernel::bus::{Envelope, Handler, Module, ModuleContext, Registry};
+use bones_kernel::messages::actions::{Pressed, Released};
 use bones_kernel::messages::area::{Interact, Loaded, Reward, Unloaded};
+use bones_kernel::messages::effects::{Fade, Particles};
 use bones_kernel::messages::game_core::{EntityOp, EntityOpMessage, EntityTransform};
 use bones_kernel::messages::game_ui::{Hide, Set, Show, Value};
 use bones_kernel::messages::gameplay::{Damage, Defeated, Target};
-use bones_kernel::messages::input::{KeyDown, KeyUp};
 use bones_kernel::messages::persistence::{Save, ENDPOINT as PERSISTENCE};
 use bones_kernel::messages::{DecodeMessage, Message};
 use bones_kernel::read_tick_dt;
 
 use crate::bus::Publisher;
-use crate::messages::{PauseChanged, PlayerDefeated, ProgressReset, SessionReset, WILL_ENTITY_ID};
+use crate::controls;
+use crate::messages::{
+    ContinueSaved, PauseChanged, PlayerDefeated, ProgressReset, SavedPlace, SessionReset,
+    WILL_ENTITY_ID,
+};
 use combat_state::{CombatState, DamageOutcome, Progress, Stats};
 use damage_reaction::DamageReaction;
 use held_keys::HeldKeys;
 use player_state::PlayerState;
+use save_record::{Place, SaveRecord};
 
 /// Will's name on the bus, and the owner of its save file and HUD.
 pub const NAME: &str = "will";
@@ -39,6 +46,14 @@ pub struct Will {
     bus: Publisher,
     registry: Option<Registry>,
     held: HeldKeys,
+    /// Whether collider outlines are drawn.
+    debug: bool,
+    /// The loaded area's name.
+    area: Option<String>,
+    /// Where Will was saved, for Continue.
+    place: Option<Place>,
+    /// The next load puts Will at `place`.
+    resume: bool,
     player: PlayerState,
     combat: CombatState,
     reaction: DamageReaction,
@@ -57,6 +72,10 @@ impl Will {
             bus: Publisher::new(NAME),
             registry: None,
             held: HeldKeys::default(),
+            debug: false,
+            area: None,
+            place: None,
+            resume: false,
             player: PlayerState::default(),
             combat: CombatState::default(),
             reaction: DamageReaction::default(),
@@ -82,16 +101,42 @@ impl Will {
             .registry
             .as_ref()
             .and_then(|registry| registry.call(NAME, PERSISTENCE, &[]).ok())
-            .and_then(|bytes| Progress::decode(&bytes));
-        if let Some(progress) = saved {
-            self.combat.restore(progress);
+            .and_then(|bytes| SaveRecord::decode(&bytes));
+        if let Some(record) = saved {
+            self.combat.restore(record.progress);
+            self.place = record.place;
         }
+        self.announce_place();
     }
 
     fn save_progress(&self) {
+        let record = SaveRecord {
+            progress: self.combat.progress(),
+            place: self.place.clone(),
+        };
         self.bus.publish(&Save {
-            bytes: &self.combat.progress().encode(),
+            bytes: &record.encode(),
         });
+        self.announce_place();
+    }
+
+    fn announce_place(&self) {
+        self.bus.publish(&SavedPlace {
+            area: self.place.as_ref().map_or("", |place| place.area.as_str()),
+        });
+    }
+
+    /// Remembers where Will stands, for Continue, and saves.
+    fn save_place(&mut self) {
+        if let (true, Some(area)) = (self.in_world, &self.area) {
+            let (x, y) = self.combat.position();
+            self.place = Some(Place {
+                area: area.clone(),
+                x,
+                y,
+            });
+            self.save_progress();
+        }
     }
 
     fn grant(&mut self, kind: &str, amount: u32) {
@@ -143,6 +188,16 @@ impl Will {
         self.reaction = DamageReaction::default();
         self.combat.update_position(at.0, at.1);
         character::spawn(&self.bus, &self.player, at);
+        // Each area opens out of black.
+        for (a, duration) in [(255, 0.0), (0, 0.5)] {
+            self.bus.publish(&Fade {
+                r: 0,
+                g: 0,
+                b: 0,
+                a,
+                duration,
+            });
+        }
         self.bus.publish(&Target {
             entity_id: WILL_ENTITY_ID,
         });
@@ -150,6 +205,8 @@ impl Will {
     }
 
     fn leave_area(&mut self) {
+        self.save_place();
+        self.area = None;
         if std::mem::replace(&mut self.in_world, false) {
             self.op(EntityOp::Despawn {
                 entity_id: WILL_ENTITY_ID,
@@ -161,12 +218,19 @@ impl Will {
         self.in_world && !self.paused && !self.reaction.active()
     }
 
-    fn key_down(&mut self, key: &str) {
+    fn pressed(&mut self, action: &str) {
+        if action == controls::DEBUG {
+            self.debug = !self.debug;
+            self.op(EntityOp::SetDebugHitboxes {
+                enabled: self.debug,
+            });
+            return;
+        }
         if !self.controls_active() {
             return;
         }
-        match key {
-            "Space" => {
+        match action {
+            controls::ATTACK => {
                 if self.player.press_attack() {
                     let direction = self.player.attack_direction();
                     character::publish_presentation(&self.bus, &self.player);
@@ -174,7 +238,7 @@ impl Will {
                     self.bus.publish(&attack);
                 }
             }
-            "E" => {
+            controls::INTERACT => {
                 let (x, y) = self.combat.position();
                 self.bus.publish(&Interact {
                     x,
@@ -182,17 +246,17 @@ impl Will {
                     reach: INTERACT_REACH,
                 });
             }
-            _ => self.held.set(key, true),
+            _ => self.held.set(action, true),
         }
     }
 
-    fn key_up(&mut self, key: &str) {
+    fn released(&mut self, action: &str) {
         if !self.controls_active() {
             return;
         }
-        match key {
-            "Space" => self.player.release_attack(),
-            _ => self.held.set(key, false),
+        match action {
+            controls::ATTACK => self.player.release_attack(),
+            _ => self.held.set(action, false),
         }
     }
 
@@ -212,6 +276,12 @@ impl Will {
             entity_id: WILL_ENTITY_ID,
             tint: self.reaction.tint(),
         });
+        self.op(EntityOp::ShakeCamera {
+            amplitude: 5.0,
+            duration: 0.25,
+        });
+        let (x, y) = self.combat.position();
+        self.bus.publish(&burst(x, y, (255, 120, 90)));
         if outcome == DamageOutcome::Defeated {
             self.bus.publish(&PlayerDefeated);
         }
@@ -267,8 +337,8 @@ impl Module for Will {
         self.bus.connect(ctx)?;
         self.registry = ctx.get_service::<Registry>().cloned();
         for topic in [
-            KeyDown::TOPIC,
-            KeyUp::TOPIC,
+            Pressed::TOPIC,
+            Released::TOPIC,
             PauseChanged::TOPIC,
             SessionReset::TOPIC,
             ProgressReset::TOPIC,
@@ -278,11 +348,28 @@ impl Module for Will {
             Reward::TOPIC,
             Loaded::TOPIC,
             Unloaded::TOPIC,
+            ContinueSaved::TOPIC,
             "core/tick",
         ] {
             ctx.subscribe(topic);
         }
         Ok(())
+    }
+}
+
+/// A small burst of sparks of one colour, for hits and defeats.
+fn burst(x: f32, y: f32, (r, g, b): (u8, u8, u8)) -> Particles {
+    Particles {
+        x,
+        y,
+        count: 14,
+        speed: 90.0,
+        life: 0.45,
+        size: 4.0,
+        r,
+        g,
+        b,
+        a: 255,
     }
 }
 
@@ -300,20 +387,21 @@ impl Handler for Will {
         let payload = envelope.payload.as_slice();
         let sender = envelope.sender.as_str();
         match envelope.topic.as_str() {
-            KeyDown::TOPIC => {
-                if let Ok(key) = KeyDown::decode(payload) {
-                    self.key_down(key.key);
+            Pressed::TOPIC if sender == "actions" => {
+                if let Ok(pressed) = Pressed::decode(payload) {
+                    self.pressed(pressed.action);
                 }
             }
-            KeyUp::TOPIC => {
-                if let Ok(key) = KeyUp::decode(payload) {
-                    self.key_up(key.key);
+            Released::TOPIC if sender == "actions" => {
+                if let Ok(released) = Released::decode(payload) {
+                    self.released(released.action);
                 }
             }
             PauseChanged::TOPIC if sender == crate::session::NAME => {
                 if let Ok(pause) = PauseChanged::decode(payload) {
                     self.paused = pause.paused;
                     if pause.paused {
+                        self.save_place();
                         self.held = HeldKeys::default();
                     }
                 }
@@ -324,6 +412,7 @@ impl Handler for Will {
             }
             ProgressReset::TOPIC if sender == crate::session::NAME => {
                 self.combat.restore(Progress::default());
+                self.place = None;
                 self.save_progress();
             }
             EntityTransform::TOPIC if sender == "game-core" => {
@@ -342,6 +431,10 @@ impl Handler for Will {
             }
             Defeated::TOPIC if sender == "gameplay" => {
                 if let Ok(defeated) = Defeated::decode(payload) {
+                    if self.in_world {
+                        self.bus
+                            .publish(&burst(defeated.x, defeated.y, (150, 230, 140)));
+                    }
                     for (kind, amount) in rewards(defeated.rewards) {
                         self.grant(&kind, amount);
                     }
@@ -354,10 +447,19 @@ impl Handler for Will {
             }
             Loaded::TOPIC if sender == "area" => {
                 if let Ok(loaded) = Loaded::decode(payload) {
-                    self.enter_area((loaded.spawn_x, loaded.spawn_y));
+                    let saved = self
+                        .place
+                        .as_ref()
+                        .filter(|place| {
+                            std::mem::take(&mut self.resume) && place.area == loaded.area
+                        })
+                        .map(|place| (place.x, place.y));
+                    self.area = Some(loaded.area.to_string());
+                    self.enter_area(saved.unwrap_or((loaded.spawn_x, loaded.spawn_y)));
                 }
             }
             Unloaded::TOPIC if sender == "area" => self.leave_area(),
+            ContinueSaved::TOPIC if sender == crate::session::NAME => self.resume = true,
             _ => {}
         }
     }

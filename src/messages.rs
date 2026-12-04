@@ -81,6 +81,39 @@ signal!(
     "game/progress-reset"
 );
 
+/// Will's saved area, sent whenever Will saves; empty when there is none.
+/// The session offers Continue while there is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SavedPlace<'a> {
+    pub area: &'a str,
+}
+
+impl Message for SavedPlace<'_> {
+    const TOPIC: &'static str = "game/saved-place";
+}
+
+impl EncodeMessage for SavedPlace<'_> {
+    fn encode(&self) -> Vec<u8> {
+        Writer::new().bytes(self.area.as_bytes()).finish()
+    }
+}
+
+impl<'a> DecodeMessage<'a> for SavedPlace<'a> {
+    fn decode(payload: &'a [u8]) -> Result<Self, DecodeError> {
+        let mut reader = Reader::new(payload);
+        Ok(Self {
+            area: reader.read_str_rest()?,
+        })
+    }
+}
+
+signal!(
+    /// The next area load continues the saved game: Will appears where it
+    /// was saved instead of at the area's spawn.
+    ContinueSaved,
+    "game/continue"
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,5 +134,11 @@ mod tests {
         assert!(SessionReset::decode(&[0]).is_err());
         assert!(PlayerDefeated::decode(&[]).is_ok());
         assert!(ProgressReset::decode(&[1]).is_err());
+    }
+
+    #[test]
+    fn saved_place_round_trips() {
+        let message = SavedPlace { area: "ruins" };
+        assert_eq!(SavedPlace::decode(&message.encode()), Ok(message));
     }
 }

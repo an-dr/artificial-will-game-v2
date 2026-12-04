@@ -1,5 +1,6 @@
 -- White Harbour's script: what the area's data cannot say. Talking to a
--- resident (E) opens a dialogue; the merchant pays Will once for listening;
+-- resident (E) opens a dialogue; the merchant pays Will once for listening,
+-- remembered in the area's saved flags;
 -- the spawn pad's beam carries Will to the ruins. It uses only the area API
 -- (`area/*`) and game-ui screens.
 
@@ -60,17 +61,25 @@ local function talk(name)
   if name == "merchant" and not paid then
     paid = true
     send("area/reward", { amount = MERCHANT_COINS, kind = "coins" })
+    send("area/set-flag", { key = "merchant-paid", value = "true" })
   end
 end
 
 function init()
   bones.subscribe("area/interacted")
+  bones.subscribe("area/flags")
   bones.subscribe("game-ui/action")
   bones.info("White Harbour: residents ready to talk")
 end
 
 function on_message(topic, sender, payload)
-  if topic == "area/interacted" and sender == "area" then
+  if topic == "area/flags" and sender == "area" then
+    local message = bones.messages.decode(topic, payload)
+    if message then
+      local flags = bones.json.decode(message.flags)
+      paid = flags["merchant-paid"] == true
+    end
+  elseif topic == "area/interacted" and sender == "area" then
     local message = bones.messages.decode(topic, payload)
     if message then
       talk(message.name)

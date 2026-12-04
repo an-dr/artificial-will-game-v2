@@ -8,6 +8,7 @@
 //! script each.
 
 mod bus;
+mod controls;
 mod messages;
 mod paths;
 mod session;
@@ -36,6 +37,9 @@ const SCRIPT_DENIED: &[&str] = &[
 ];
 
 fn main() {
+    if std::env::args().any(|arg| arg == "--check-areas") {
+        std::process::exit(check_areas(&paths::content()));
+    }
     if let Err(err) = run() {
         eprintln!("fatal: {err}");
         std::process::exit(1);
@@ -54,11 +58,41 @@ fn run() -> Result<(), String> {
         .map_err(|err| err.to_string())
 }
 
+/// `--check-areas`: loads every area the way the game would, without a
+/// window, and prints each one's problem. Exits 1 when any area fails.
+fn check_areas(content: &paths::Content) -> i32 {
+    let results = Areas::new(&content.areas).assets(&content.assets).check();
+    let mut failed = false;
+    for (area, result) in &results {
+        match result {
+            Ok(()) => println!("ok    {area}"),
+            Err(err) => {
+                failed = true;
+                println!("FAIL  {}: {err}", if area.is_empty() { "?" } else { area });
+            }
+        }
+    }
+    if results.is_empty() {
+        println!("no areas in {}", content.areas.display());
+        return 1;
+    }
+    i32::from(failed)
+}
+
 /// Adds the game's modules to `kernel`, in the order they depend on each
 /// other. The end-to-end tests compose the same game without a window.
 fn compose(kernel: bones_kernel::Kernel, content: &paths::Content) -> bones_kernel::Kernel {
     let lua = scripts(&content.areas);
     let control = lua.control();
+    let mut areas = Areas::new(&content.areas)
+        .assets(&content.assets)
+        .controller(session::NAME)
+        .follow(messages::WILL_ENTITY_ID)
+        .scripts(control);
+    if cfg!(debug_assertions) {
+        // A debug build reloads an area when its files change.
+        areas = areas.watch(0.5);
+    }
     kernel
         // The Lua host first: the area module starts and stops its guests.
         .module(lua)
@@ -66,13 +100,9 @@ fn compose(kernel: bones_kernel::Kernel, content: &paths::Content) -> bones_kern
         // session, Will, and area scripts show over game-ui/*.
         .game_engine(
             GameEngine::new()
-                .areas(
-                    Areas::new(&content.areas)
-                        .assets(&content.assets)
-                        .controller(session::NAME)
-                        .follow(messages::WILL_ENTITY_ID)
-                        .scripts(control),
-                )
+                .areas(areas)
+                .actions(controls::actions())
+                .effects()
                 .ui(),
         )
         .module(session::Session::new())
