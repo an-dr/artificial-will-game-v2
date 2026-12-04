@@ -18,14 +18,15 @@ flowchart LR
     Areas -->|"loaded / rewards / transition"| Will
 ```
 
-`src/main.rs` composes the kernel: the Lua host, the bones [game engine](../vendor/bones/crates/bones-kernel/bones-module-game-engine/README.md) (simulation, gameplay, areas, and screens, registered together with `.game_engine(...)`), then the session and Will. Nothing is loaded or unloaded when the player changes areas except the area itself.
+`src/main.rs` composes the kernel: the Lua host, the bones [game engine](../vendor/bones/crates/bones-kernel/bones-module-game-engine/README.md) (simulation, input actions, effects, gameplay, areas, and screens, registered together with `.game_engine(...)`), then the session and Will. Nothing is loaded or unloaded when the player changes areas except the area itself.
 
 - **Session** (`src/session.rs`) owns the menus, display preferences, pause, game over, and the flow between areas. It asks the area module for the list of areas, loads the one the player picks, and follows an area's `area/transition`. It is the only sender the area module accepts loads from.
-- **Will** (`src/will.rs`) owns the player. Its stats and progression live for the whole run; its body (sprite and collider) is spawned when an area reports `area/loaded` and is gone with the area. It turns keys into movement, swings (`gameplay/attack`), and interactions (`area/interact`), and applies damage and rewards.
+- **Will** (`src/will.rs`) owns the player. Its stats and progression live for the whole run; its body (sprite and collider) is spawned when an area reports `area/loaded` and is gone with the area. It turns actions into movement, swings (`gameplay/attack`), and interactions (`area/interact`), applies damage and rewards, and shows hits, defeats, and area entries with shake, sparks, and a fade.
+- **Controls** (`src/controls.rs`) are the binding table for the bones input-actions part: keys and gamepad inputs for `up`, `down`, `left`, `right`, `attack`, `interact`, `pause`, and `debug`. Will and the session hear `actions/pressed` and `actions/released`, never keys, so rebinding needs no code. `debug` (F3) toggles game-core's collider outlines.
 - **Areas** are folders in `areas/` read by the bones [area module](../vendor/bones/crates/bones-kernel/bones-module-game-engine/area/README.md): a Tiled map, sprites, prefabs, and placed entities in `area.json`, and an optional `init.lua`.
 - **Gameplay** is the bones [gameplay module](../vendor/bones/crates/bones-kernel/bones-module-game-engine/gameplay/README.md): boxes, slimes, and anything else that takes hits or attacks is an actor configured by its area.
 
-The session and Will talk to each other only through game messages (`src/messages.rs`): pause changes, session reset, defeat, and progress reset.
+The session and Will talk to each other only through game messages (`src/messages.rs`): pause changes, session reset, defeat, progress reset, Will's saved area (`game/saved-place`), and Continue (`game/continue`).
 
 ## Areas
 
@@ -33,9 +34,11 @@ An area needs no code unless it does something the data cannot say.
 
 - **Grass Field** is the original meadow with three pushable boxes; each breaks in one hit and pays coins.
 - **Ruins** is broken stone with fixed rocks and six slimes. A slime chases Will inside its awareness radius, stops at melee range, and deals damage at the strike point of its attack animation; stepping away or hitting it during the wind-up cancels the strike. Slimes take two hits and give experience.
-- **White Harbour** is a peaceful town. Its script opens a dialogue when Will talks to a resident (E), pays him once when he first talks to the merchant, and sends him to the ruins from the spawn pad. It uses only the area API and game-ui screens.
+- **White Harbour** is a peaceful town. Its script opens a dialogue when Will talks to a resident (E), pays him once when he first talks to the merchant, and sends him to the ruins from the spawn pad. The payment is the area flag `merchant-paid`, so it holds across reloads and sessions. It uses only the area API and game-ui screens.
 
-Area files are read on every load, so an edit to an area or its script shows the next time the area is entered, without rebuilding.
+Area files are read on every load, so an edit to an area or its script shows the next time the area is entered, without rebuilding. A debug build goes further: the area module watches the loaded area's folder and reloads it, script included, when a file changes. `artificial-will --check-areas` loads every area without a window and prints each one's problem; it exits 1 if any fails.
+
+Areas can also play sounds and music, mark trigger regions and doors, hold pickups, drop prefabs on defeat, and spawn enemies over time; actors path around fixed bodies and can shoot, patrol, or flee. The [area](../vendor/bones/crates/bones-kernel/bones-module-game-engine/area/README.md) and [gameplay](../vendor/bones/crates/bones-kernel/bones-module-game-engine/gameplay/README.md) READMEs describe the formats. The three areas do not use these yet.
 
 The area API is versioned (`bones_messages::area::API_VERSION`); every `area.json` declares the version it needs. An area written for this API can be dropped into `areas/` of a shipped build, and it appears in level selection.
 
@@ -44,7 +47,7 @@ The area API is versioned (`bones_messages::area::API_VERSION`); every `area.jso
 - Three lives per session and a short invulnerability after damage, with knockback away from the attacker and a red-and-white tint while it runs.
 - A swing reaches 56 units ahead in the facing direction and strikes at most the nearest actor in that lane; the gameplay module resolves it.
 - Rewards are counts by kind. Will keeps `coins` and `experience`; every three experience is a level.
-- **Progression carries across sessions.** Coins and experience are saved through bones persistence as a strict versioned record and restored at start. Lives reset with every session. Settings → Reset progress clears the record.
+- **Progression carries across sessions.** Coins, experience, and where Will last stood are saved through bones persistence as a strict versioned record (`src/will/save_record.rs`, version 2; version 1 still loads) and restored at start. Will saves its place when it leaves an area and when the game pauses. While a saved area exists, the start screen offers **Continue**, which loads that area and puts Will back where it was. Lives reset with every session. Settings → Reset progress clears the record and the place, but not the areas' flags.
 - The HUD is a game-ui screen bound to Will's stats, shown only while Will is in an area.
 
 ## Game UI
@@ -57,7 +60,7 @@ Menus, the HUD, and area dialogues are JSON documents shown through the bones [g
 
 Why: bones' egui `ui` module is for application UI; game menus need focus navigation, gamepad input, and the game's own look. Screens as data can be written and checked by people and agents without drawing code.
 
-Known limits: a key takes a few frames to change a screen; images in documents are not drawn yet.
+Known limits: a key takes a few frames to change a screen. Documents can show images an owner sends with `game-ui/image`; the game sends none yet.
 
 ## Fidelity to v1
 
