@@ -20,6 +20,7 @@ mod will;
 
 use bones_kernel::area::Areas;
 use bones_kernel::game_engine::GameEngine;
+use bones_kernel::inspector::Inspector;
 use bones_kernel::logging::Logger;
 use bones_kernel::lua::{LuaHost, Permissions};
 use bones_kernel::states::States;
@@ -38,6 +39,8 @@ const SCRIPT_DENIED: &[&str] = &[
     "extension-control/*",
     "game/*",
     "states/*",
+    "inspector",
+    "inspector/*",
     "area/load",
     "area/unload",
     "area/clear-flags",
@@ -104,13 +107,18 @@ fn compose(kernel: bones_kernel::Kernel, content: &paths::Content) -> bones_kern
         // A debug build reloads an area when its files change.
         areas = areas.watch(0.5);
     }
+    let mut engine = game_engine();
+    if cfg!(debug_assertions) {
+        // F4 shows what drives the entity under the cursor.
+        engine = engine.inspector(Inspector::new());
+    }
     kernel
         // The Lua host first: the area module starts and stops its guests.
         .module(lua)
         // The simulation, the state stack, gameplay behaviours, areas, and
         // the screens the session, Will, and area scripts show over game-ui/*.
         .game_engine(
-            game_engine()
+            engine
                 .states(States::new().controller(session::NAME))
                 .areas(areas)
                 .actions(controls::actions())

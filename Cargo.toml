@@ -19,7 +19,7 @@ path = "src/main.rs"
 # HUD, `area-scripts` loads areas as data with their Luau scripts (and
 # brings the gameplay kit), and `devtools` lets BONES_DEVTOOLS_PORT open the
 # inspection channel.
-bones-kernel = { path = "vendor/bones/crates/bones-kernel", features = ["devtools", "game-ui", "area-scripts", "game-input", "game-effects", "game-states"] }
+bones-kernel = { path = "vendor/bones/crates/bones-kernel", features = ["devtools", "game-ui", "area-scripts", "game-input", "game-effects", "game-states", "game-inspector"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
