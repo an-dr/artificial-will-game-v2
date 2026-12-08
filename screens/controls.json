@@ -18,9 +18,9 @@
           ] },
           { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Move" }, { "type": "label", "class": "key", "text": "WASD, arrows / stick" } ] },
           { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Run" }, { "type": "label", "class": "key", "text": "Shift / LB" } ] },
-          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Jump" }, { "type": "label", "class": "key", "text": "J / B" } ] },
-          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Attack" }, { "type": "label", "class": "key", "text": "Space / X" } ] },
-          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Talk" }, { "type": "label", "class": "key", "text": "E / A" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Jump" }, { "type": "label", "class": "key", "text": "Space / A" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Attack" }, { "type": "label", "class": "key", "text": "J or K / X" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Talk" }, { "type": "label", "class": "key", "text": "E / Y" } ] },
           { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Pause" }, { "type": "label", "class": "key", "text": "Esc / Start" } ] },
           { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Inspector" }, { "type": "label", "class": "key", "text": "F3" } ] },
           { "type": "button", "text": "Back", "action": "back" }

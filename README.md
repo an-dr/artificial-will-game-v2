@@ -38,9 +38,9 @@ Pick **Start** in the menu, then an area, to play. Once Will has been somewhere,
 - Mouse or arrow keys/WASD navigate menus; Enter or Space activates the selected item.
 - WASD, arrow keys, the D-pad, or the left stick move Will at 160 pixels per second on each axis.
 - Hold Left Shift or the gamepad's left shoulder while moving to run.
-- J or gamepad East (B) jumps.
-- Space or gamepad West (X) swings once in the facing direction and hits only the nearest box or slime in that lane.
-- E or gamepad South (A) talks to the resident Will faces, or uses the spawn pad.
+- Space or gamepad South (A) jumps.
+- J, K, or gamepad West (X) swings once in the facing direction and hits only the nearest box or slime in that lane.
+- E or gamepad North (Y) talks to the resident Will faces, or uses the spawn pad.
 - Escape or Start pauses play; press it again to resume.
 - F3 shows collider outlines.
 

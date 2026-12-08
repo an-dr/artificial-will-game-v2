@@ -23,10 +23,10 @@ pub const BINDINGS: &str = r#"{
     "down": ["S", "Down", "pad:DPadDown", "axis:LeftY:+"],
     "left": ["A", "Left", "pad:DPadLeft", "axis:LeftX:-"],
     "right": ["D", "Right", "pad:DPadRight", "axis:LeftX:+"],
-    "attack": ["Space", "pad:West"],
+    "attack": ["J", "K", "pad:West"],
     "run": ["Left Shift", "pad:LeftShoulder"],
-    "jump": ["J", "pad:East"],
-    "interact": ["E", "pad:South"],
+    "jump": ["Space", "pad:South"],
+    "interact": ["E", "pad:North"],
     "pause": ["Escape", "pad:Start"],
     "debug": ["F3"]
 }"#;

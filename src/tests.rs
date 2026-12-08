@@ -316,7 +316,7 @@ fn swings_rewards_damage_and_game_over_flow_through_the_kit() {
     game.enter_area(0);
     game.clear();
 
-    game.press("Space");
+    game.press("J");
     assert!(game
         .heard::<Attack>("will")
         .iter()
@@ -617,7 +617,7 @@ fn will_jumps_with_a_shadow_and_lands() {
     let mut game = Game::start("jump", (800, 600));
     game.enter_area(0);
     game.clear();
-    game.press("J");
+    game.press("Space");
     assert!(game.ops("will").iter().any(|op| matches!(
         op,
         EntityOp::SetSpriteSource {
@@ -647,7 +647,7 @@ fn will_plays_the_areas_sounds_for_jumps_swings_and_talk() {
         !game.heard::<PlayMusic>("area").is_empty(),
         "the area loops its music"
     );
-    for key in ["J", "Space", "E"] {
+    for key in ["Space", "J", "E"] {
         game.pump(60);
         game.clear();
         game.press(key);

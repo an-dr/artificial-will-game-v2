@@ -64,7 +64,7 @@ Known limits: a key takes a few frames to change a screen. Documents can show im
 
 ## Fidelity to v1
 
-The Grass Field is the original 16×16 Tiled map with the original 64-pixel grass tiles and the same six non-default cells. Will and the three boxes keep their drawn sizes, hitboxes, and starting positions. Movement is 160 pixels per second on each axis without diagonal normalization. Will faces the dominant movement axis, mirrors the side sheet only when facing right, and uses five-frame 8 fps idle and walk animations; Space starts a two-frame attack, during which movement continues and facing freezes.
+The Grass Field is the original 16×16 Tiled map with the original 64-pixel grass tiles and the same six non-default cells. Will and the three boxes keep their drawn sizes, hitboxes, and starting positions. Movement is 160 pixels per second on each axis without diagonal normalization. Will faces the dominant movement axis, mirrors the side sheet only when facing right, and uses five-frame 8 fps idle and walk animations; attack (now J) starts a two-frame attack, during which movement continues and facing freezes.
 
 Combat, lives, rewards, slimes, the HUD, progression, and White Harbour are v2 additions. Equipment, shops, randomized loot, and ranged attacks are out of scope.
 
