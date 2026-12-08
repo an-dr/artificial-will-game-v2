@@ -177,6 +177,7 @@ dependencies = [
  "bones-messages",
  "bones-module-lua",
  "png",
+ "schemars",
  "serde",
  "serde_json",
 ]
@@ -231,6 +232,7 @@ version = "6.0.0"
 dependencies = [
  "bones-kernel-infra",
  "bones-messages",
+ "serde",
  "serde_json",
 ]
 
