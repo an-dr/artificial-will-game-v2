@@ -14,6 +14,7 @@ use bones_kernel::display::DisplayInfo;
 use bones_kernel::exit::ExitRequest;
 use bones_kernel::messages::actions::Pressed;
 use bones_kernel::messages::area::{Load, Transition, Unload};
+use bones_kernel::messages::audio::{Bus as BusVolume, SetBus};
 use bones_kernel::messages::game_core::{EntityOp, EntityOpMessage};
 use bones_kernel::messages::game_ui::{Action, Hide, Set, Show, Value};
 use bones_kernel::messages::gameplay::Pause;
@@ -32,7 +33,8 @@ use menu_state::{MenuState, SessionRequest};
 use resolution_options::normalize_resolutions;
 use screen::Screen;
 use screens::{
-    area_records, document, resolution_records, MenuAction, SCREEN, THEME, THEME_SCREEN,
+    area_records, document, resolution_records, MenuAction, AUDIO_BUSES, SCREEN, THEME,
+    THEME_SCREEN,
 };
 
 /// The session's name on the bus: the owner of the menu screens and the
@@ -72,6 +74,8 @@ pub struct Session {
     shown: Option<Screen>,
     /// The values last sent; `None` before the first screen.
     bound: Option<Bound>,
+    /// The mixer's bus volumes, as the audio module last reported them.
+    volumes: [f32; AUDIO_BUSES.len()],
 }
 
 impl Session {
@@ -90,6 +94,7 @@ impl Session {
             saved_area: None,
             shown: None,
             bound: None,
+            volumes: [1.0; AUDIO_BUSES.len()],
         }
     }
 
@@ -205,6 +210,16 @@ impl Session {
                 document: doc,
             });
             self.shown = Some(screen);
+            if screen == Screen::Settings {
+                self.show_volumes();
+            }
+        }
+    }
+
+    /// The mixer's bus volumes, for the settings sliders.
+    fn show_volumes(&self) {
+        for (bus, volume) in AUDIO_BUSES.iter().zip(self.volumes) {
+            self.set_value(&format!("audio.{bus}"), Value::Number(volume));
         }
     }
 
@@ -247,6 +262,9 @@ impl Session {
             MenuAction::Settings => {
                 self.menu.open_settings();
             }
+            MenuAction::Controls => {
+                self.menu.open_controls();
+            }
             MenuAction::Area(index) => {
                 if let Some(area) = self.areas.get(index) {
                     let request = self.menu.select_area(&area.name.clone());
@@ -255,6 +273,9 @@ impl Session {
             }
             MenuAction::Back if screen == Screen::Settings => {
                 self.menu.close_settings();
+            }
+            MenuAction::Back if screen == Screen::Controls => {
+                self.menu.close_controls();
             }
             MenuAction::Back => {
                 self.menu.cancel_level_selection();
@@ -283,6 +304,11 @@ impl Session {
                 }
             }
             MenuAction::ResetProgress => self.bus.publish(&ProgressReset),
+            MenuAction::Volume(bus, thousandths) => self.bus.publish(&SetBus {
+                bus: AUDIO_BUSES[bus],
+                volume: f32::from(thousandths) / 1000.0,
+                muted: false,
+            }),
         }
     }
 
@@ -323,6 +349,7 @@ impl Module for Session {
         for topic in [
             Action::TOPIC,
             Pressed::TOPIC,
+            BusVolume::TOPIC,
             PlayerDefeated::TOPIC,
             SavedPlace::TOPIC,
             Transition::TOPIC,
@@ -366,6 +393,14 @@ impl Handler for Session {
             PlayerDefeated::TOPIC if sender == crate::will::NAME => {
                 if self.menu.show_game_over() {
                     self.set_paused(true);
+                }
+            }
+            BusVolume::TOPIC if sender == "audio" => {
+                if let Ok(volume) = BusVolume::decode(payload) {
+                    if let Some(index) = AUDIO_BUSES.iter().position(|bus| *bus == volume.bus) {
+                        self.volumes[index] = volume.volume;
+                        self.show_volumes();
+                    }
                 }
             }
             Transition::TOPIC => {

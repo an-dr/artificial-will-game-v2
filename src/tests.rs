@@ -63,6 +63,7 @@ impl Game {
             "gameplay/*",
             "effects/*",
             "area/*",
+            "audio/*",
         ] {
             spy.subscribe(topic);
         }
@@ -220,7 +221,7 @@ impl Game {
     fn return_to_menu(&mut self) {
         self.press("Escape");
         self.assert_menu_title("SYSTEM PAUSED");
-        for _ in 0..3 {
+        for _ in 0..4 {
             self.press("Down");
         }
         self.press("Return");
@@ -588,11 +589,14 @@ fn progression_carries_across_sessions_until_reset() {
     game.press("Down");
     game.press("Down");
     game.press("Return");
-    game.assert_menu_title("DISPLAY SETTINGS");
+    game.assert_menu_title("SETTINGS");
     let settings = game.screen("session");
     let buttons = settings
         .lines()
-        .filter(|l| l.trim_start().starts_with("button"))
+        .filter(|l| {
+            let l = l.trim_start();
+            l.starts_with("button") || l.starts_with("slider")
+        })
         .count();
     for _ in 0..buttons - 2 {
         game.press("Down");
@@ -632,6 +636,27 @@ fn will_jumps_with_a_shadow_and_lands() {
     assert!(!game
         .heard::<bones_kernel::messages::gfx::ClearDrawBatch>("will")
         .is_empty());
+}
+
+#[test]
+fn will_plays_the_areas_sounds_for_jumps_swings_and_talk() {
+    use bones_kernel::messages::audio::{PlayMusic, PlaySound};
+    let mut game = Game::start("sounds", (800, 600));
+    game.enter_area(0);
+    assert!(
+        !game.heard::<PlayMusic>("area").is_empty(),
+        "the area loops its music"
+    );
+    for key in ["J", "Space", "E"] {
+        game.pump(60);
+        game.clear();
+        game.press(key);
+        game.pump(2);
+        assert!(
+            !game.heard::<PlaySound>("area").is_empty(),
+            "{key} plays a sound"
+        );
+    }
 }
 
 #[test]

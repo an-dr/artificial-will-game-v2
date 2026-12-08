@@ -14,6 +14,7 @@
           { "type": "button", "text": "Continue", "action": "continue", "visible": "menu.continue" },
           { "type": "button", "text": "Start", "action": "start" },
           { "type": "button", "text": "Settings", "action": "settings" },
+          { "type": "button", "text": "Controls", "action": "controls" },
           { "type": "button", "text": "Quit", "action": "quit" }
         ] }
       ] }

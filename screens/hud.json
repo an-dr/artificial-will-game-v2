@@ -13,7 +13,7 @@
     "text_size": 18
   },
   "root": {
-    "type": "column", "padding": 14, "align_items": "start",
+    "type": "row", "width": "100%", "padding": 14, "align_items": "start", "justify": "space_between",
     "children": [
       { "type": "row", "id": "hud", "width": 438, "height": 54, "padding": [0, 14], "gap": 20,
         "align_items": "center", "background": "panel", "border_color": "border", "border_width": 1,
@@ -24,7 +24,9 @@
           { "type": "bar", "id": "xp-bar", "value": "player.xp_in_level", "max": "player.xp_per_level",
             "width": 58, "height": 8, "background": "xp-track", "fill": "xp" },
           { "type": "label", "id": "coins", "text": "COINS {player.coins}", "color": "coins" }
-        ] }
+        ] },
+      { "type": "spacer", "id": "minimap-frame", "width": 170, "height": 128,
+        "border_color": "level", "border_width": 1 }
     ]
   }
 }

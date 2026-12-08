@@ -20,6 +20,8 @@ Only the session may load or unload areas (`Areas::controller`).
 stateDiagram-v2
     [*] --> Start
     Start --> Settings
+    Start --> Controls
+    Controls --> Start: Back from startup
     Start --> LevelSelection: Start
     LevelSelection --> Gameplay: an area
     Gameplay --> Gameplay: area transition
@@ -28,13 +30,14 @@ stateDiagram-v2
     GameOver --> Start: Enter
     Pause --> Gameplay: Resume
     Pause --> Settings
+    Pause --> Controls
     Pause --> LevelSelection
     Pause --> Start: Main Menu
     Settings --> Start: Back from startup
     Settings --> Pause: Back from pause
 ```
 
-Each screen is a game-ui document in `screens/`, extending `theme.json`. Level selection lists the areas the area module reports, in their `order`, as `levels.areas`; its buttons send `area:<index>`. Settings sends `fullscreen`, `resolution:<index>`, and `reset-progress`. Escape during gameplay, when no screen shows, is read by the session and opens pause.
+Each screen is a game-ui document in `screens/`, extending `theme.json`. Level selection lists the areas the area module reports, in their `order`, as `levels.areas`; its buttons send `area:<index>`. Settings sends `fullscreen`, `resolution:<index>`, `volume:<bus>:<level>` from its Master, Music, and Effects sliders, and `reset-progress`; the session turns a volume into `audio/set-bus` and shows the mixer's `audio/bus` reports as `audio.<bus>`, so the audio module, which keeps the volumes between runs, stays the one owner. Controls lists the bindings and only goes Back. Escape during gameplay, when no screen shows, is read by the session and opens pause.
 
 ## Session transitions
 

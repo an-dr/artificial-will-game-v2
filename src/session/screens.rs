@@ -22,6 +22,7 @@ const START: &str = include_str!("../../screens/start.json");
 const LEVEL_SELECTION: &str = include_str!("../../screens/level-selection.json");
 const PAUSE: &str = include_str!("../../screens/pause.json");
 const SETTINGS: &str = include_str!("../../screens/settings.json");
+const CONTROLS: &str = include_str!("../../screens/controls.json");
 const GAME_OVER: &str = include_str!("../../screens/game-over.json");
 
 /// What a menu button asks for.
@@ -31,6 +32,7 @@ pub enum MenuAction {
     Continue,
     Start,
     Settings,
+    Controls,
     Quit,
     /// The area at this index of the level list.
     Area(usize),
@@ -41,7 +43,13 @@ pub enum MenuAction {
     MainMenu,
     Fullscreen,
     Resolution(usize),
+    /// A volume slider: the bus at this index of [`AUDIO_BUSES`], set to
+    /// thousandths of full volume.
+    Volume(usize, u16),
 }
+
+/// The mixer buses the settings screen shows a slider for, as `audio.<bus>` values.
+pub const AUDIO_BUSES: [&str; 3] = ["master", "music", "sfx"];
 
 impl MenuAction {
     /// The action a document's action string names.
@@ -50,6 +58,7 @@ impl MenuAction {
             "continue" => Self::Continue,
             "start" => Self::Start,
             "settings" => Self::Settings,
+            "controls" => Self::Controls,
             "quit" => Self::Quit,
             "reset-progress" => Self::ResetProgress,
             "back" => Self::Back,
@@ -60,6 +69,12 @@ impl MenuAction {
             other => match other.split_once(':')? {
                 ("resolution", index) => Self::Resolution(index.parse().ok()?),
                 ("area", index) => Self::Area(index.parse().ok()?),
+                ("volume", rest) => {
+                    let (bus, value) = rest.split_once(':')?;
+                    let bus = AUDIO_BUSES.iter().position(|name| *name == bus)?;
+                    let value: f32 = value.parse().ok()?;
+                    Self::Volume(bus, (value.clamp(0.0, 1.0) * 1000.0).round() as u16)
+                }
                 _ => return None,
             },
         })
@@ -73,6 +88,7 @@ pub fn document(screen: Screen) -> Option<&'static str> {
         Screen::LevelSelection => LEVEL_SELECTION,
         Screen::Pause => PAUSE,
         Screen::Settings => SETTINGS,
+        Screen::Controls => CONTROLS,
         Screen::GameOver => GAME_OVER,
         Screen::Gameplay => return None,
     })

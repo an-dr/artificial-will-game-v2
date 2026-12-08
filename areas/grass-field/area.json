@@ -12,9 +12,30 @@
     }
   },
   "spawn": [464, 464],
-  "camera": {"viewport": [800, 600], "zoom": 1, "smoothing": 5},
-  "sprites": {"box": {"image": "assets:box.png"}},
+  "camera": {"viewport": [800, 600], "zoom": 1, "smoothing": 5, "look_ahead": 48},
+  "views": [{"rect": [616, 14, 170, 128], "zoom": 0.2}],
+  "sounds": {
+    "music": "assets:sounds/field.wav",
+    "jump": "assets:sounds/jump.wav", "swing": "assets:sounds/swing.wav",
+    "hurt": "assets:sounds/hurt.wav", "coin": "assets:sounds/coin.wav",
+    "defeat": "assets:sounds/defeat.wav", "talk": "assets:sounds/talk.wav"
+  },
+  "music": {"sound": "music", "volume": 0.5},
+  "sprites": {
+    "coin": {"image": "assets:sprites/coin.png"},
+    "box": {"image": "assets:box.png"}
+  },
   "prefabs": {
+    "coin": {
+      "sprite": "coin", "draw": [20, 20],
+      "pickup": {"kind": "coins", "once": true},
+      "components": {
+        "tween": [
+          {"property": "alpha", "from": 0, "to": 255, "duration": 0.5},
+          {"property": "offset", "to": [0, -6], "duration": 0.6, "ease": "quad_in_out", "repeat": "forever", "yoyo": true}
+        ]
+      }
+    },
     "box": {
       "sprite": "box",
       "collider": [20, 28],
@@ -25,6 +46,11 @@
   "entities": [
     {"prefab": "box", "at": [242, 442], "name": "box-1", "actor": {"rewards": {"coins": 1}}},
     {"prefab": "box", "at": [432, 532], "name": "box-2", "actor": {"rewards": {"coins": 2}}},
-    {"prefab": "box", "at": [532, 432], "name": "box-3", "actor": {"rewards": {"coins": 3}}}
+    {"prefab": "box", "at": [532, 432], "name": "box-3", "actor": {"rewards": {"coins": 3}}},
+    {"prefab": "coin", "at": [340, 380], "name": "coin-1"},
+    {"prefab": "coin", "at": [600, 380], "name": "coin-2"},
+    {"prefab": "coin", "at": [600, 600], "name": "coin-3"},
+    {"prefab": "coin", "at": [340, 600], "name": "coin-4"},
+    {"prefab": "coin", "at": [464, 300], "name": "coin-5"}
   ]
 }

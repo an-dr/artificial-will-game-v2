@@ -53,13 +53,17 @@ fn main() {
 fn run() -> Result<(), String> {
     // `.window` brings its renderer with it (bones 6).
     let kernel = bones_kernel::Kernel::new().window("Artificial Will", 800, 600);
-    compose(kernel, &paths::content())
-        // BONES_OFFSCREEN renders into memory (headless screenshots);
-        // BONES_DEVTOOLS_PORT opens the devtools channel for inspection.
-        .offscreen_from_env("BONES_OFFSCREEN")
-        .devtools_from_env("BONES_DEVTOOLS_PORT")
-        .run()
-        .map_err(|err| err.to_string())
+    // Audio only with a window: the end-to-end tests compose the game without it.
+    compose(
+        kernel.module(bones_kernel::audio::Audio::new()),
+        &paths::content(),
+    )
+    // BONES_OFFSCREEN renders into memory (headless screenshots);
+    // BONES_DEVTOOLS_PORT opens the devtools channel for inspection.
+    .offscreen_from_env("BONES_OFFSCREEN")
+    .devtools_from_env("BONES_DEVTOOLS_PORT")
+    .run()
+    .map_err(|err| err.to_string())
 }
 
 /// `--check-areas`: loads every area the way the game would, without a

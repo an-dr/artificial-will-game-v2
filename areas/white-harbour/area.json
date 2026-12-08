@@ -13,7 +13,15 @@
     }
   },
   "spawn": [464, 464],
-  "camera": {"viewport": [800, 600], "zoom": 1, "smoothing": 5},
+  "camera": {"viewport": [800, 600], "zoom": 1, "smoothing": 5, "look_ahead": 48},
+  "views": [{"rect": [616, 14, 170, 128], "zoom": 0.2}],
+  "sounds": {
+    "music": "assets:sounds/harbour.wav",
+    "jump": "assets:sounds/jump.wav", "swing": "assets:sounds/swing.wav",
+    "hurt": "assets:sounds/hurt.wav", "coin": "assets:sounds/coin.wav",
+    "defeat": "assets:sounds/defeat.wav", "talk": "assets:sounds/talk.wav"
+  },
+  "music": {"sound": "music", "volume": 0.5},
   "sprites": {
     "house_1": {"image": "assets:robot_game_assets/biomes/white_harbour/props/house_1.png"},
     "house_2": {"image": "assets:robot_game_assets/biomes/white_harbour/props/house_2.png"},

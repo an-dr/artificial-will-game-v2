@@ -13,4 +13,6 @@ pub enum Screen {
     GameOver,
     /// Display preferences opened from start or pause.
     Settings,
+    /// The list of actions and their keys, opened from start or pause.
+    Controls,
 }

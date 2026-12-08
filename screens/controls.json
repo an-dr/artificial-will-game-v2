@@ -1,0 +1,31 @@
+{
+  "extends": "theme",
+  "layer": 250,
+  "back": "back",
+  "styles": {
+    "row": { "justify": "space_between" },
+    "key": { "color": "subtitle" }
+  },
+  "root": {
+    "type": "stack", "class": "screen",
+    "children": [
+      { "type": "spacer", "class": "backdrop", "visible": "menu.backdrop" },
+      { "type": "column", "class": "center", "children": [
+        { "type": "column", "class": "panel", "children": [
+          { "type": "column", "class": "header", "children": [
+            { "type": "label", "class": "title", "text": "CONTROLS" },
+            { "type": "label", "class": "subtitle", "text": "Keyboard / gamepad" }
+          ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Move" }, { "type": "label", "class": "key", "text": "WASD, arrows / stick" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Run" }, { "type": "label", "class": "key", "text": "Shift / LB" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Jump" }, { "type": "label", "class": "key", "text": "J / B" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Attack" }, { "type": "label", "class": "key", "text": "Space / X" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Talk" }, { "type": "label", "class": "key", "text": "E / A" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Pause" }, { "type": "label", "class": "key", "text": "Esc / Start" } ] },
+          { "type": "row", "class": "row", "children": [ { "type": "label", "text": "Inspector" }, { "type": "label", "class": "key", "text": "F3" } ] },
+          { "type": "button", "text": "Back", "action": "back" }
+        ] }
+      ] }
+    ]
+  }
+}

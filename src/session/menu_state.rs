@@ -110,6 +110,25 @@ impl MenuState {
         true
     }
 
+    /// Opens the controls list; `false` means the current screen cannot open it.
+    pub fn open_controls(&mut self) -> bool {
+        if !matches!(self.screen, Screen::Start | Screen::Pause) {
+            return false;
+        }
+        self.settings_return = self.screen;
+        self.screen = Screen::Controls;
+        true
+    }
+
+    /// Closes the controls list to its opener; `false` means it was not open.
+    pub fn close_controls(&mut self) -> bool {
+        if self.screen != Screen::Controls {
+            return false;
+        }
+        self.screen = self.settings_return;
+        true
+    }
+
     /// Closes settings to their opener; `false` means settings were not open.
     pub fn close_settings(&mut self) -> bool {
         if self.screen != Screen::Settings {

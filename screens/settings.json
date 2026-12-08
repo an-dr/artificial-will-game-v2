@@ -2,6 +2,11 @@
   "extends": "theme",
   "layer": 250,
   "back": "back",
+  "styles": {
+    "volume": { "align_items": "center", "gap": 12 },
+    "volume-label": { "width": 80 },
+    "slider": { "width": 270, "height": 20, "background": "button" }
+  },
   "root": {
     "type": "stack", "class": "screen",
     "children": [
@@ -9,12 +14,22 @@
       { "type": "column", "class": "center", "children": [
         { "type": "column", "class": "panel", "children": [
           { "type": "column", "class": "header", "children": [
-            { "type": "label", "class": "title", "text": "DISPLAY SETTINGS" },
+            { "type": "label", "class": "title", "text": "SETTINGS" },
             { "type": "label", "class": "subtitle", "text": "Changes apply immediately" }
           ] },
           { "type": "button", "text": "Fullscreen: {settings.fullscreen}", "action": "fullscreen" },
-          { "type": "list", "items": "settings.resolutions", "gap": 10,
-            "template": { "type": "button", "text": "{item.label}", "action": "resolution:{index}" } },
+          { "type": "scroll", "height": 98, "children": [
+            { "type": "list", "items": "settings.resolutions", "gap": 10,
+              "template": { "type": "button", "text": "{item.label}", "action": "resolution:{index}" } } ] },
+          { "type": "row", "class": "volume", "children": [
+            { "type": "label", "class": "volume-label", "text": "Master" },
+            { "type": "slider", "class": "slider", "fill": "border", "value": "audio.master", "action": "volume:master" } ] },
+          { "type": "row", "class": "volume", "children": [
+            { "type": "label", "class": "volume-label", "text": "Music" },
+            { "type": "slider", "class": "slider", "fill": "border", "value": "audio.music", "action": "volume:music" } ] },
+          { "type": "row", "class": "volume", "children": [
+            { "type": "label", "class": "volume-label", "text": "Effects" },
+            { "type": "slider", "class": "slider", "fill": "border", "value": "audio.sfx", "action": "volume:sfx" } ] },
           { "type": "button", "text": "Reset progress", "action": "reset-progress" },
           { "type": "button", "text": "Back", "action": "back" }
         ] }

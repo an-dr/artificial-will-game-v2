@@ -23,11 +23,12 @@ fn records(json: &str) -> Vec<Record> {
         .collect()
 }
 
-const VISIBLE: [Screen; 5] = [
+const VISIBLE: [Screen; 6] = [
     Screen::Start,
     Screen::LevelSelection,
     Screen::Pause,
     Screen::Settings,
+    Screen::Controls,
     Screen::GameOver,
 ];
 
@@ -36,6 +37,9 @@ fn ui_for(screen: Screen) -> Ui {
     ui.set("menu.backdrop", true);
     ui.set("menu.continue", false);
     ui.set("settings.fullscreen", "Off");
+    for bus in ["master", "music", "sfx"] {
+        ui.set(format!("audio.{bus}"), 0.8);
+    }
     ui.set_list(
         "levels.areas",
         records(&area_records(["Grass Field", "Ruins", "White Harbour"])),
@@ -68,10 +72,11 @@ fn every_screen_loads_without_diagnostics() {
 #[test]
 fn every_screen_has_its_buttons_inside_the_canvas() {
     for (screen, expected) in [
-        (Screen::Start, 3),
+        (Screen::Start, 4),
         (Screen::LevelSelection, 4),
-        (Screen::Pause, 5),
+        (Screen::Pause, 6),
         (Screen::Settings, 5),
+        (Screen::Controls, 1),
         (Screen::GameOver, 1),
     ] {
         let dump = ui_for(screen).layout_dump(960, 540);
@@ -114,6 +119,7 @@ fn escape_maps_to_each_screens_way_back() {
         (Screen::LevelSelection, Some("back")),
         (Screen::Pause, Some("resume")),
         (Screen::Settings, Some("back")),
+        (Screen::Controls, Some("back")),
         (Screen::GameOver, None),
     ] {
         assert_eq!(resolved(screen).back.as_deref(), back, "{screen:?}");
@@ -172,4 +178,13 @@ fn menu_screens_draw_above_the_hud() {
     for screen in VISIBLE {
         assert_eq!(resolved(screen).layer, 250, "{screen:?}");
     }
+}
+
+#[test]
+fn a_volume_slider_names_its_bus_and_level() {
+    assert_eq!(
+        MenuAction::parse("volume:music:0.25"),
+        Some(MenuAction::Volume(1, 250))
+    );
+    assert_eq!(MenuAction::parse("volume:voice:0.5"), None);
 }

@@ -12,8 +12,17 @@
     }
   },
   "spawn": [464, 464],
-  "camera": {"viewport": [800, 600], "zoom": 1, "smoothing": 5},
+  "camera": {"viewport": [800, 600], "zoom": 1, "smoothing": 5, "look_ahead": 48},
+  "views": [{"rect": [616, 14, 170, 128], "zoom": 0.2}],
+  "sounds": {
+    "music": "assets:sounds/ruins.wav",
+    "jump": "assets:sounds/jump.wav", "swing": "assets:sounds/swing.wav",
+    "hurt": "assets:sounds/hurt.wav", "coin": "assets:sounds/coin.wav",
+    "defeat": "assets:sounds/defeat.wav", "talk": "assets:sounds/talk.wav"
+  },
+  "music": {"sound": "music", "volume": 0.5},
   "sprites": {
+    "coin": {"image": "assets:sprites/coin.png"},
     "rock-cluster": {"image": "rock-cluster.png"},
     "boulder": {"image": "boulder.png"},
     "slime1-idle": {
@@ -93,6 +102,16 @@
     }
   },
   "prefabs": {
+    "coin": {
+      "sprite": "coin", "draw": [20, 20],
+      "pickup": {"kind": "coins", "once": true},
+      "components": {
+        "tween": [
+          {"property": "alpha", "from": 0, "to": 255, "duration": 0.5},
+          {"property": "offset", "to": [0, -6], "duration": 0.6, "ease": "quad_in_out", "repeat": "forever", "yoyo": true}
+        ]
+      }
+    },
     "rock-cluster": {"sprite": "rock-cluster", "draw": [96, 96], "collider": [34, 28]},
     "boulder": {"sprite": "boulder", "draw": [76, 68], "collider": [28, 20]},
     "slime1": {
@@ -204,6 +223,11 @@
     {"prefab": "slime3", "at": [240, 528], "name": "slime-3"},
     {"prefab": "slime1", "at": [800, 512], "name": "slime-4", "components": {"dash": {"speed": 230, "range": 170, "duration": 0.18, "cooldown": 2.5}}},
     {"prefab": "slime2", "at": [640, 752], "name": "slime-5"},
-    {"prefab": "slime3", "at": [416, 720], "name": "slime-6"}
+    {"prefab": "slime3", "at": [416, 720], "name": "slime-6"},
+    {"prefab": "coin", "at": [256, 224], "name": "coin-1"},
+    {"prefab": "coin", "at": [512, 208], "name": "coin-2"},
+    {"prefab": "coin", "at": [752, 240], "name": "coin-3"},
+    {"prefab": "coin", "at": [256, 432], "name": "coin-4"},
+    {"prefab": "coin", "at": [752, 432], "name": "coin-5"}
   ]
 }

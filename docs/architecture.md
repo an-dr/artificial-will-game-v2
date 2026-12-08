@@ -18,7 +18,7 @@ flowchart LR
     Areas -->|"loaded / rewards / transition"| Will
 ```
 
-`src/main.rs` composes the kernel: the Lua host, the bones [game engine](../vendor/bones/crates/bones-kernel/bones-module-game-engine/README.md) (simulation, input actions, effects, gameplay, areas, and screens, registered together with `.game_engine(...)`), then the session and Will. Nothing is loaded or unloaded when the player changes areas except the area itself.
+`src/main.rs` composes the kernel: the bones audio mixer (only with a window; the end-to-end tests compose the rest without it), the Lua host, the bones [game engine](../vendor/bones/crates/bones-kernel/bones-module-game-engine/README.md) (simulation, input actions, effects, gameplay, areas, and screens, registered together with `.game_engine(...)`), then the session and Will. Nothing is loaded or unloaded when the player changes areas except the area itself.
 
 - **Session** (`src/session.rs`) owns the menus, display preferences, pause, game over, and the flow between areas. It asks the area module for the list of areas, loads the one the player picks, and follows an area's `area/transition`. It is the only sender the area module accepts loads from.
 - **Will** (`src/will.rs`) owns the player. Its stats and progression live for the whole run; its body (sprite and collider) is spawned when an area reports `area/loaded` and is gone with the area. It turns actions into movement, swings (`gameplay/attack`), and interactions (`area/interact`), applies damage and rewards, and shows hits, defeats, and area entries with shake, sparks, a damage flash, and a fade. The flash is a game-defined effect registered with the engine.
@@ -38,7 +38,7 @@ An area needs no code unless it does something the data cannot say.
 
 Area files are read on every load, so an edit to an area or its script shows the next time the area is entered, without rebuilding. A debug build goes further: the area module watches the loaded area's folder and reloads it, script included, when a file changes. `artificial-will --check-areas` loads every area without a window and prints each one's problem; it exits 1 if any fails.
 
-Areas can also play sounds and music, mark trigger regions and doors, hold pickups, drop prefabs on defeat, and spawn enemies over time; actors path around fixed bodies and can shoot, patrol, or flee. The [area](../vendor/bones/crates/bones-kernel/bones-module-game-engine/area/README.md) and [gameplay](../vendor/bones/crates/bones-kernel/bones-module-game-engine/gameplay/README.md) READMEs describe the formats. The three areas do not use these yet.
+Areas can also play sounds and music, mark trigger regions and doors, hold pickups, drop prefabs on defeat, and spawn enemies over time; actors path around fixed bodies and can shoot, patrol, or flee. The [area](../vendor/bones/crates/bones-kernel/bones-module-game-engine/area/README.md) and [gameplay](../vendor/bones/crates/bones-kernel/bones-module-game-engine/gameplay/README.md) READMEs describe the formats. The three areas use music, sounds, coin pickups that bob by `tween` and are taken once, a camera `look_ahead`, and a minimap `view`. Will asks for his own sounds (jump, swing, hurt, coin, defeat, talk) with a `sound.play` game event, which plays the current area's sound of that name, so each area chooses them.
 
 The area API is versioned (`bones_messages::area::API_VERSION`); every `area.json` declares the version it needs. An area written for this API can be dropped into `areas/` of a shipped build, and it appears in level selection.
 
@@ -66,7 +66,7 @@ Known limits: a key takes a few frames to change a screen. Documents can show im
 
 The Grass Field is the original 16×16 Tiled map with the original 64-pixel grass tiles and the same six non-default cells. Will and the three boxes keep their drawn sizes, hitboxes, and starting positions. Movement is 160 pixels per second on each axis without diagonal normalization. Will faces the dominant movement axis, mirrors the side sheet only when facing right, and uses five-frame 8 fps idle and walk animations; Space starts a two-frame attack, during which movement continues and facing freezes.
 
-Combat, lives, rewards, slimes, the HUD, progression, and White Harbour are v2 additions. Audio, equipment, shops, randomized loot, and ranged attacks are out of scope.
+Combat, lives, rewards, slimes, the HUD, progression, and White Harbour are v2 additions. Equipment, shops, randomized loot, and ranged attacks are out of scope.
 
 ## Assets and packaging
 

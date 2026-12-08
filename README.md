@@ -44,7 +44,7 @@ Pick **Start** in the menu, then an area, to play. Once Will has been somewhere,
 - Escape or Start pauses play; press it again to resume.
 - F3 shows collider outlines.
 
-The bindings are one table in [src/controls.rs](src/controls.rs).
+The bindings are one table in [src/controls.rs](src/controls.rs); **Controls** in the start and pause menus lists them.
 
 ## Features
 
@@ -56,6 +56,9 @@ The bindings are one table in [src/controls.rs](src/controls.rs).
 - Hits shake the camera and throw sparks; damage to Will briefly flashes the screen white, and each area opens out of black.
 - White Harbour is a coastal town with no enemies: sand, a promenade plaza, sea, white houses, a lighthouse, a pier, and an animated spawn pad. Four robot residents (Merchant, Gardener, Radio, Scrap) stand in Will's way; six translucent spirit visitors, people and animals, let him walk through them. Talking to a resident opens a dialogue, the Merchant pays a first-time visitor once, ever, and the spawn pad carries Will to the Ruins.
 - Losing the last life pauses the world on a game-over screen; Enter returns to the main screen.
+- Each area loops its own music, and jumps, swings, hits, coins, defeats, and talking have sounds. Settings has Master, Music, and Effects volume sliders, kept between runs.
+- A minimap in the top-right corner shows the area around Will, and the camera leads a little ahead of where he walks.
+- Gold coins float in the Grass Field and the Ruins; each one is collected once, ever.
 
 ## Checking areas
 
@@ -72,7 +75,9 @@ The game reads two environment variables, both for inspecting or automating it:
 - `BONES_OFFSCREEN=1` renders into memory with no visible window.
 - `BONES_DEVTOOLS_PORT=<port>` opens the bones devtools channel on `127.0.0.1:<port>`: recorded messages, logs, `GET /screenshot`, `GET /frame`, pausing and stepping, and `POST /publish` to inject input. See [the devtools README](vendor/bones/crates/bones-kernel/bones-module-devtools/README.md).
 
-Display preferences (fullscreen, resolution) are set in the in-game Settings menu and saved between runs.
+Display preferences (fullscreen, resolution) and volumes are set in the in-game Settings menu and saved between runs.
+
+The sounds in `assets/sounds/` and the coin in `assets/sprites/` are synthesised by the `generate.py` beside them; run it to change and rewrite them.
 
 ## Documentation
 

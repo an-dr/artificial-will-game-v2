@@ -147,7 +147,20 @@ impl Will {
         }
     }
 
+    /// Plays the current area's sound of this name; an area without it stays silent.
+    fn sound(&self, name: &str) {
+        let data = format!("{{\"sound\":\"{name}\"}}");
+        self.bus.publish(&GameEvent {
+            name: "sound.play",
+            entity: WILL_ENTITY_ID,
+            data: &data,
+        });
+    }
+
     fn grant(&mut self, kind: &str, amount: u32) {
+        if self.in_world {
+            self.sound("coin");
+        }
         if self.combat.grant(kind, amount) {
             self.save_progress();
         }
@@ -260,6 +273,7 @@ impl Will {
             }),
             controls::ATTACK => {
                 if self.player.press_attack() {
+                    self.sound("swing");
                     let direction = self.player.attack_direction();
                     character::publish_presentation(&self.bus, &self.player);
                     let attack = self.combat.attack(direction);
@@ -267,6 +281,7 @@ impl Will {
                 }
             }
             controls::INTERACT => {
+                self.sound("talk");
                 let (x, y) = self.combat.position();
                 self.bus.publish(&Interact {
                     x,
@@ -298,6 +313,7 @@ impl Will {
         if outcome == DamageOutcome::Ignored {
             return;
         }
+        self.sound("hurt");
         self.held = HeldKeys::default();
         self.running = false;
         if self.player.jumping() {
@@ -465,6 +481,7 @@ impl Handler for Will {
                     if event.entity == WILL_ENTITY_ID {
                         match event.name {
                             "will.jump.started" if self.player.start_jump() => {
+                                self.sound("jump");
                                 character::publish_presentation(&self.bus, &self.player)
                             }
                             "will.jump.height" => {
@@ -540,6 +557,7 @@ impl Handler for Will {
             Defeated::TOPIC if sender == "gameplay" => {
                 if let Ok(defeated) = Defeated::decode(payload) {
                     if self.in_world {
+                        self.sound("defeat");
                         self.bus
                             .publish(&burst(defeated.x, defeated.y, (150, 230, 140)));
                     }
