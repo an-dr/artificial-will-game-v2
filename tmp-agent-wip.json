@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "sections": {
+    "workflow": {
+      "schemaVersion": 1,
+      "flow": "Vibe",
+      "phase": "HANDOVER",
+      "baseBranch": "feature/dash-run-jump-flash",
+      "baseCommit": "149c4690596e6d728e1a5d48986cf52477038f7f",
+      "featureBranch": "build/bones-main",
+      "requirements": {
+        "goal": "Update the game to the delivered bones main: bump vendor/bones from the old work-branch commit 38ea074 to bones main d6f9d25 and adapt the game to what changed",
+        "constraints": null,
+        "done": null,
+        "outOfScope": null
+      },
+      "currentIncrementId": null,
+      "commitBaseline": null,
+      "increments": [],
+      "requests": [],
+      "questions": [],
+      "approvals": [],
+      "history": [
+        {
+          "at": "2026-12-08T21:51:38.1494650Z",
+          "action": "start",
+          "detail": "Started Vibe workflow."
+        },
+        {
+          "at": "2026-12-08T21:51:54.8628380Z",
+          "action": "set-branch",
+          "detail": "Reassigned work branch None -> build/bones-main."
+        },
+        {
+          "at": "2026-12-08T21:54:38.8066710Z",
+          "action": "advance",
+          "detail": "Advanced from BUILD to VERIFY."
+        },
+        {
+          "at": "2026-12-08T21:54:49.9532700Z",
+          "action": "advance",
+          "detail": "Advanced from VERIFY to COMMIT."
+        },
+        {
+          "at": "2026-12-08T21:55:00.1016080Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's done."
+        },
+        {
+          "at": "2026-12-08T21:55:01.8226740Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's next."
+        },
+        {
+          "at": "2026-12-08T21:55:03.9034450Z",
+          "action": "advance",
+          "detail": "Advanced from COMMIT to HANDOVER."
+        },
+        {
+          "at": "2026-12-08T22:13:19.8114760Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's next."
+        },
+        {
+          "at": "2026-12-08T22:13:21.2771630Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's openQuestions."
+        },
+        {
+          "at": "2026-12-08T22:13:22.4981860Z",
+          "action": "add-note",
+          "detail": "Notebook #1 (result)."
+        },
+        {
+          "at": "2026-12-08T22:18:57.8879960Z",
+          "action": "return-to-build",
+          "detail": "Returned from HANDOVER to BUILD."
+        },
+        {
+          "at": "2026-12-08T22:38:11.9637650Z",
+          "action": "add-note",
+          "detail": "Notebook #2 (result)."
+        },
+        {
+          "at": "2026-12-08T22:38:13.6613980Z",
+          "action": "advance",
+          "detail": "Advanced from BUILD to VERIFY."
+        },
+        {
+          "at": "2026-12-08T22:38:15.3814150Z",
+          "action": "advance",
+          "detail": "Advanced from VERIFY to COMMIT."
+        },
+        {
+          "at": "2026-12-08T22:38:17.0478260Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's next."
+        },
+        {
+          "at": "2026-12-08T22:38:18.6230040Z",
+          "action": "set-handoff",
+          "detail": "Updated the handoff's done."
+        },
+        {
+          "at": "2026-12-08T22:38:26.0054540Z",
+          "action": "advance",
+          "detail": "Advanced from COMMIT to HANDOVER."
+        }
+      ],
+      "handoff": {
+        "done": [
+          "b1b543b controls, audio, sliders, minimap, coins",
+          "d524b84 bones bump to PR #39 label wrapping (unmerged)"
+        ],
+        "next": [
+          "user runs the game and approves",
+          "after bones PR #39 merges, repoint vendor/bones at bones main"
+        ],
+        "openQuestions": [
+          "intermittent jitter reported in White Harbour; not reproduced: harness motion smooth, live frames median 17.0 ms, none over 20 ms"
+        ]
+      },
+      "notebook": [
+        {
+          "number": 1,
+          "at": "2026-12-08T22:13:22.4976830Z",
+          "kind": "result",
+          "text": "White Harbour live run: 394 ticks, median 17.0 ms, p95 17.4 ms, max 18.4 ms; harness velocity and camera smooth; user saw no jitter on the second run"
+        },
+        {
+          "number": 2,
+          "at": "2026-12-08T22:38:11.9622660Z",
+          "kind": "result",
+          "text": "Controls screen, audio (music, Will sounds via sound.play, bus sliders), minimap, look-ahead, bobbing coins; 74 tests, clippy, fmt, --check-areas pass; live run checked menus, sliders, dialogue wrap, minimap, coin pickup",
+          "evidence": [
+            "b1b543b",
+            "d524b84"
+          ]
+        }
+      ],
+      "finishedAt": null,
+      "createdAt": "2026-12-08T21:51:38.0714170Z",
+      "updatedAt": "2026-12-08T22:38:26.0054540Z"
+    }
+  }
+}
